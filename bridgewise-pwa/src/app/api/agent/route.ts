@@ -8,14 +8,13 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 /**
- * Primary model, then fallbacks. gemini-2.5-flash answers 404 ("no longer
- * available to new users") on newer keys, so it is last, not first. Set
- * AGENT_MODEL to choose another.
+ * Primary model, then a fallback. gemini-2.5-flash is not listed: it answers
+ * 404 ("no longer available to new users") on newer keys. Set AGENT_MODEL to
+ * choose another primary.
  */
 const MODELS = [
   process.env.AGENT_MODEL?.trim() || "gemini-3.5-flash",
   "gemini-3.8-flash",
-  "gemini-2.5-flash",
 ].filter((m, i, all) => all.indexOf(m) === i);
 let activeModel = 0;
 
@@ -23,6 +22,12 @@ let activeModel = 0;
 const allow = createThrottle(40, 5 * 60_000);
 
 const TIMEOUT_MS = 45_000;
+/**
+ * How long one model may take to start answering. An overloaded model can sit
+ * silent for ~45s before its 503, which used to eat the whole request timeout
+ * and leave no time for the fallback.
+ */
+const OPEN_TIMEOUT_MS = 20_000;
 
 function fail(code: AgentErrorCode, status: number) {
   return Response.json({ error: code }, { status });
@@ -88,18 +93,33 @@ export async function POST(request: Request) {
   async function open() {
     let lastError: unknown;
     for (let i = activeModel; i < MODELS.length; i++) {
+      if (controller.signal.aborted) break;
+      // Each attempt has its own signal: the request abort still stops it, and
+      // a slow start only gives up on this model, not on the whole request.
+      const attempt = new AbortController();
+      const stop = () => attempt.abort();
+      controller.signal.addEventListener("abort", stop);
+      let slow = false;
+      const openTimer = setTimeout(() => {
+        slow = true;
+        attempt.abort();
+      }, OPEN_TIMEOUT_MS);
       try {
         const out = await ai.models.generateContentStream({
           model: MODELS[i],
           contents,
-          config: { ...config, abortSignal: controller.signal },
+          config: { ...config, abortSignal: attempt.signal },
         });
+        clearTimeout(openTimer);
         return out;
       } catch (e) {
+        clearTimeout(openTimer);
+        controller.signal.removeEventListener("abort", stop);
         lastError = e;
         const msg = e instanceof Error ? e.message : String(e);
         const gone = msg.includes('"code":404') || msg.includes("no longer available");
-        const busy = msg.includes('"code":503') || msg.includes("UNAVAILABLE");
+        const busy =
+          slow || msg.includes('"code":503') || msg.includes("UNAVAILABLE");
         if (!gone && !busy) throw e;
         // A retired model is skipped from now on; a busy one only for this request.
         if (gone && i === activeModel) activeModel = Math.min(i + 1, MODELS.length - 1);
