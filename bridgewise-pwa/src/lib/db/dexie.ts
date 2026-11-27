@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import type { ChatMessage } from "@/lib/agent/types";
-import { installSyncStamps, SYNCED_TABLES, type SyncTombstone } from "@/lib/sync/stamps";
+import { outboxMiddleware, OUTBOX, type OutboxEntry } from "@/lib/sync/outbox";
 import type {
   Customer,
   DailyStatement,
@@ -13,6 +13,22 @@ import type {
 
 export const LOW_STOCK_THRESHOLD = 4;
 
+export type BusinessProfile = {
+  id: "business";
+  name: string;
+  phone: string;
+  logo?: string;
+  logoW?: number;
+  logoH?: number;
+};
+
+export type StockCheck = {
+  sku_id: string;
+  /** negative: count below zero. conflict: changed on two phones before they synced. */
+  reason: "negative" | "conflict";
+  at: number;
+};
+
 export class BridgeWiseDB extends Dexie {
   orders!: EntityTable<Order, "order_id">;
   inventory!: EntityTable<Sku, "sku_id">;
@@ -21,10 +37,14 @@ export class BridgeWiseDB extends Dexie {
   customers!: EntityTable<Customer, "customer_id">;
   sync_queue!: EntityTable<SyncQueueRow, "id">;
   chat_messages!: EntityTable<ChatMessage, "id">;
-  sync_tombstones!: EntityTable<SyncTombstone, "key">;
+  sync_outbox!: EntityTable<OutboxEntry, "key">;
+  /** Business details (one row, id "business"), mirrored from localStorage so they sync. */
+  business_profile!: EntityTable<BusinessProfile, "id">;
+  /** Products to check after sync found a stock problem. Phone-only. */
+  stock_checks!: EntityTable<StockCheck, "sku_id">;
 
-  constructor() {
-    super("BridgeWise");
+  constructor(name = "BridgeWise") {
+    super(name);
     this.version(1).stores({
       orders: "&order_id, status, date_key, ledger_committed",
       inventory: "&sku_id, status_color",
@@ -40,30 +60,40 @@ export class BridgeWiseDB extends Dexie {
     this.version(3).stores({
       chat_messages: "&id, at",
     });
-    // Cloud sync: index the change stamp on the five mirrored stores and add
-    // a store for local deletes. Existing rows are stamped so the first
-    // backup sends everything already on the phone.
-    this.version(4)
+    // v4 (briefly shipped) indexed an `updated_at` stamp; v5 replaces it
+    // with `_sync` metadata on each record and an outbox. Every existing row
+    // is kept; the stamps are simply dropped.
+    this.version(4).stores({
+      orders: "&order_id, status, date_key, ledger_committed, updated_at",
+      inventory: "&sku_id, status_color, updated_at",
+      ledger_entries: "&txn_id, date_key, entry_type, ref_order_id, updated_at",
+      daily_statements: "&date_key, updated_at",
+      customers: "&customer_id, name, updated_at",
+      sync_tombstones: "&key, updated_at",
+    });
+    this.version(5)
       .stores({
-        orders: "&order_id, status, date_key, ledger_committed, updated_at",
-        inventory: "&sku_id, status_color, updated_at",
-        ledger_entries: "&txn_id, date_key, entry_type, ref_order_id, updated_at",
-        daily_statements: "&date_key, updated_at",
-        customers: "&customer_id, name, updated_at",
-        sync_tombstones: "&key, updated_at",
+        orders: "&order_id, status, date_key, ledger_committed",
+        inventory: "&sku_id, status_color",
+        ledger_entries: "&txn_id, date_key, entry_type, ref_order_id",
+        daily_statements: "&date_key",
+        customers: "&customer_id, name",
+        sync_tombstones: null,
+        [OUTBOX]: "&key, seq",
+        business_profile: "&id",
+        stock_checks: "&sku_id",
       })
       .upgrade(async (tx) => {
-        const now = Date.now();
-        for (const name of SYNCED_TABLES) {
+        for (const name of ["orders", "inventory", "ledger_entries", "daily_statements", "customers"]) {
           await tx
             .table(name)
             .toCollection()
-            .modify((row: { updated_at?: number }) => {
-              if (typeof row.updated_at !== "number") row.updated_at = now;
+            .modify((row: Record<string, unknown>) => {
+              delete row.updated_at;
             });
         }
       });
-    installSyncStamps(this);
+    this.use(outboxMiddleware);
   }
 }
 

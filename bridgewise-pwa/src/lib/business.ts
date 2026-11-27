@@ -1,6 +1,10 @@
-/** Vendor business details for receipts. Device-only (localStorage), no schema change. */
+/** Vendor business details for receipts. Kept in localStorage for instant reads and mirrored to the synced business_profile store. */
+
+import { db } from "@/lib/db/dexie";
 
 const KEY = "onrecord_business";
+/** Fired on window when business details change (including from sync). */
+export const BUSINESS_EVENT = "onrecord-business";
 
 export type Business = {
   name: string;
@@ -29,13 +33,24 @@ export function loadBusiness(): Business | null {
   }
 }
 
-export function saveBusiness(b: Business): boolean {
+/** Writes this phone's copy only (used when business details arrive from sync). */
+export function storeBusinessLocal(b: Business): boolean {
   try {
     window.localStorage.setItem(KEY, JSON.stringify(b));
+    window.dispatchEvent(new Event(BUSINESS_EVENT));
     return true;
   } catch {
     return false;
   }
+}
+
+/** Saves on this phone and queues it for sync to the vendor's other phones. */
+export function saveBusiness(b: Business): boolean {
+  if (!storeBusinessLocal(b)) return false;
+  void db.business_profile
+    .put({ id: "business", name: b.name, phone: b.phone, logo: b.logo, logoW: b.logoW, logoH: b.logoH })
+    .catch(() => {});
+  return true;
 }
 
 /** Resize an image file so its longest side is about 256px. Returns a PNG data URL. */

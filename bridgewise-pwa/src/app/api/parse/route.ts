@@ -7,6 +7,7 @@ import {
   PARSE_RESPONSE_SCHEMA,
   PARSE_SYSTEM_INSTRUCTION,
 } from "@/lib/ai/prompts";
+import { verifyAuth } from "@/lib/server/http";
 import type { CaptureMethod } from "@/types/bridgewise";
 
 export const runtime = "nodejs";
@@ -31,6 +32,11 @@ type ParseBody = {
  * inventory, or ledger. Commit flags from the model are discarded.
  */
 export async function POST(request: Request) {
+  // Only signed-in vendors can spend the Gemini quota. The app saves the raw
+  // text as a pending draft when this fails, exactly as when offline.
+  if (!(await verifyAuth(request))) {
+    return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  }
   let body: ParseBody;
   try {
     body = (await request.json()) as ParseBody;

@@ -1,6 +1,7 @@
 # Secrets (keep committed templates via !.env.example)
 .env
 .env*.local
+.env*
 !.env.example
 
 # Node / Next

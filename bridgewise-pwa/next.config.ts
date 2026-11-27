@@ -15,22 +15,15 @@ const withPWA = withPWAInit({
         handler: "NetworkOnly",
         method: "POST",
       },
+      // Sign-in and sync must never be answered from a cache.
+      { urlPattern: /\/api\/(?:auth|sync)\//, handler: "NetworkOnly", method: "GET" },
+      { urlPattern: /\/api\/(?:auth|sync)\//, handler: "NetworkOnly", method: "POST" },
     ],
   },
 });
 
 const nextConfig: NextConfig = {
-  env: {
-    // Show "Backup & sync" only when the server has everything it needs.
-    // Only this on/off flag reaches the browser, never the keys themselves.
-    NEXT_PUBLIC_BACKUP_ENABLED:
-      process.env.GMAIL_USER?.trim() &&
-      process.env.GMAIL_APP_PASSWORD?.trim() &&
-      process.env.SUPABASE_SECRET_KEY?.trim() &&
-      (process.env.AUTH_SECRET?.trim().length ?? 0) >= 32
-        ? "1"
-        : "",
-  },
+  /* config options here */
 };
 
 export default withPWA(nextConfig);

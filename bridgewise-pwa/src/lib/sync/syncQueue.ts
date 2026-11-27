@@ -1,5 +1,6 @@
 import { applyParseToPendingOrder } from "@/lib/db/transactions";
 import { db } from "@/lib/db/dexie";
+import { authFetch } from "@/lib/auth/client";
 import type {
   CaptureMethod,
   ParseResult,
@@ -78,7 +79,7 @@ async function flushParseQueueNow(): Promise<void> {
 
 async function requestParse(row: SyncQueueRow): Promise<ParseResult | null> {
   try {
-    const response = await fetch("/api/parse", {
+    const response = await authFetch("/api/parse", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

@@ -16,18 +16,30 @@ import { StockRoom } from "@/components/inventory/StockRoom";
 import { OrderStream, type NewOrderPrefill } from "@/components/orders/OrderStream";
 import { BottomNav, type WorkspaceTab } from "@/components/shell/BottomNav";
 import { TopBar } from "@/components/shell/TopBar";
+import { AccountSheet } from "@/components/shell/AccountSheet";
+import { AuthGate } from "@/components/auth/AuthGate";
+import { StockCheckBanner } from "@/components/inventory/StockCheck";
 import {
   EXPIRE_CHECK_INTERVAL_MS,
   expireStalePendingOrders,
 } from "@/lib/db/transactions";
 
-export default function Home() {
+export default function Page() {
+  return (
+    <AuthGate>
+      <Home />
+    </AuthGate>
+  );
+}
+
+function Home() {
   const [tab, setTab] = useState<WorkspaceTab>("order");
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [incoming, setIncoming] = useState<Incoming | null>(null);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [customersOpen, setCustomersOpen] = useState(false);
   const [businessOpen, setBusinessOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [pageId, setPageId] = useState<string | null>(null);
   const [pageOpen, setPageOpen] = useState(false);
   const [newOrderFor, setNewOrderFor] = useState<NewOrderPrefill | null>(null);
@@ -81,8 +93,10 @@ export default function Home() {
       <TopBar
         onOpenCustomers={() => setCustomersOpen(true)}
         onOpenBusiness={() => setBusinessOpen(true)}
+        onOpenAccount={() => setAccountOpen(true)}
       />
       <main className="min-h-0 flex-1 overflow-y-auto">
+        <StockCheckBanner />
         <div key={tab} style={{ animation: "tabFadeIn 150ms ease" }}>
           {tab === "order" && (
             <OrderStream
@@ -120,6 +134,7 @@ export default function Home() {
       {businessOpen ? (
         <BusinessSheet onClose={() => setBusinessOpen(false)} />
       ) : null}
+      {accountOpen ? <AccountSheet onClose={() => setAccountOpen(false)} /> : null}
       {assistantOpen ? (
         <AssistantSheet
           incoming={incoming}

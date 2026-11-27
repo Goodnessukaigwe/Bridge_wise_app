@@ -110,7 +110,6 @@ describe("atomic engine", () => {
       total_expenses: 0,
       protected_capital: 16000,
       net_profit: 14000,
-      updated_at: expect.any(Number),
     });
   });
 
@@ -253,7 +252,6 @@ describe("atomic engine", () => {
       total_expenses: 0,
       protected_capital: 0,
       net_profit: 0,
-      updated_at: expect.any(Number),
     });
 
     const afterFirst = await snapshotEngine();

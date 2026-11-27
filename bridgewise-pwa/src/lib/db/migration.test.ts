@@ -27,9 +27,8 @@ describe("Dexie v3 migration", () => {
     expect(await db.customers.count()).toBe(1);
     expect(await db.orders.count()).toBe(1);
     expect(await db.chat_messages.count()).toBe(0);
-    // v4: existing rows are stamped so the first cloud backup sends them.
-    expect((await db.inventory.get("A_Std"))!.updated_at).toBeGreaterThan(0);
-    expect(await db.orders.where("updated_at").above(0).count()).toBe(1);
+    // v5: rows are kept as they were; nothing is queued for sync until sign-in.
+    expect(await db.sync_outbox.count()).toBe(0);
     await db.chat_messages.put({ id: "1", role: "user", text: "hi", at: 1 });
     expect(await db.chat_messages.count()).toBe(1);
     db.close();

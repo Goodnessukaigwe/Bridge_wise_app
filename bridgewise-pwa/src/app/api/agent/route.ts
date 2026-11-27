@@ -2,6 +2,7 @@ import { GoogleGenAI, FunctionCallingConfigMode } from "@google/genai";
 import { buildSystemPrompt } from "@/lib/agent/prompt";
 import { LIMITS, toContents, validateRequest } from "@/lib/agent/serverMap";
 import { createThrottle } from "@/lib/agent/throttle";
+import { verifyAuth } from "@/lib/server/http";
 import type { AgentErrorCode, AgentEvent } from "@/lib/agent/types";
 
 export const runtime = "nodejs";
@@ -39,6 +40,8 @@ function fail(code: AgentErrorCode, status: number) {
  * content is never logged.
  */
 export async function POST(request: Request) {
+  // Only signed-in vendors can spend the Gemini quota.
+  if (!(await verifyAuth(request))) return fail("auth_required", 401);
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return fail("unavailable", 503);
 

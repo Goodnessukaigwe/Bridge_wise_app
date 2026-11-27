@@ -1,30 +1,27 @@
-import { syncGate } from "@/lib/server/syncAuth";
-import { getAdmin } from "@/lib/server/supabaseAdmin";
+import { fail, ok, serverReady, verifyAuth } from "@/lib/server/http";
+import { getStore } from "@/lib/server/store";
+import { decodeCursor, pullChanges } from "@/lib/server/syncService";
+import { isSyncStore, PULL_PAGE } from "@/lib/sync/model";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
-const MAX_LIMIT = 500;
-
-/** POST { since, limit } with the session token → this account's rows changed after `since`, oldest first. */
-export async function POST(request: Request) {
-  const gate = syncGate(request);
-  if (!gate.ok) return gate.res;
-
-  const body = (await request.json().catch(() => null)) as { since?: unknown; limit?: unknown } | null;
-  const since = typeof body?.since === "string" && !Number.isNaN(Date.parse(body.since)) ? body.since : null;
-  const limit = Math.min(MAX_LIMIT, Math.max(1, Number(body?.limit) || MAX_LIMIT));
-
-  let q = getAdmin()
-    .from("sync_records")
-    .select("tbl,id,data,updated_at,deleted,server_at")
-    .eq("user_id", gate.claims.sub)
-    .order("server_at", { ascending: true })
-    .limit(limit);
-  if (since) q = q.gt("server_at", since);
-  const { data, error } = await q;
-  if (error) {
-    console.error("sync_pull_failed", error.code);
-    return Response.json({ error: "server_failed" }, { status: 502 });
+/** GET ?store=orders&cursor=…&limit=500 with a Bearer token → this user's rows changed after the cursor. */
+export async function GET(request: Request) {
+  if (!serverReady()) return fail("unavailable", 503);
+  const claims = await verifyAuth(request);
+  if (!claims) return fail("auth_required", 401);
+  const url = new URL(request.url);
+  const s = url.searchParams.get("store");
+  const cursor = decodeCursor(url.searchParams.get("cursor"));
+  const limit = Number(url.searchParams.get("limit") ?? PULL_PAGE) || PULL_PAGE;
+  if (!isSyncStore(s) || cursor === "bad") return fail("bad_request", 400);
+  try {
+    const store = await getStore();
+    if (!(await store.hitRateLimit(`sync:${claims.userId}`, 600, 3600))) return fail("throttled", 429);
+    return ok(await pullChanges(store, claims.userId, s, cursor, limit));
+  } catch (e) {
+    console.error("sync_pull_failed", e instanceof Error ? e.message.slice(0, 60) : "unknown");
+    return fail("server_failed", 502);
   }
-  return Response.json({ rows: (data ?? []).map((r) => ({ ...r, updated_at: Number(r.updated_at) })) });
 }

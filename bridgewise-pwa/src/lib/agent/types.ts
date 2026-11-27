@@ -52,6 +52,7 @@ export type AgentErrorCode =
   | "too_large"
   | "throttled"
   | "bad_request"
+  | "auth_required"
   | "model_failed";
 
 /** A card shown in chat. Never carries an internal ID in its visible text. */

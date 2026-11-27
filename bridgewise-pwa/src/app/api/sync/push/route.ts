@@ -1,55 +1,24 @@
-import { syncGate } from "@/lib/server/syncAuth";
-import { getAdmin } from "@/lib/server/supabaseAdmin";
-import { SYNCED_TABLES } from "@/lib/sync/stamps";
+import { deviceIdFrom, fail, ok, readJson, serverReady, verifyAuth } from "@/lib/server/http";
+import { getStore } from "@/lib/server/store";
+import { pushChanges, validateChanges } from "@/lib/server/syncService";
+import { PUSH_BATCH, MAX_RECORD_BYTES } from "@/lib/sync/model";
 
 export const runtime = "nodejs";
 
-const MAX_ROWS = 200;
-const MAX_BODY = 3_000_000;
-const MAX_ROW_BYTES = 200_000;
-
-type InRow = { tbl: string; id: string; data: Record<string, unknown> | null; updated_at: number; deleted: boolean };
-
-function valid(r: unknown): r is InRow {
-  if (!r || typeof r !== "object") return false;
-  const x = r as InRow;
-  if (!(SYNCED_TABLES as readonly string[]).includes(x.tbl)) return false;
-  if (typeof x.id !== "string" || x.id.length < 1 || x.id.length > 200) return false;
-  if (!Number.isSafeInteger(x.updated_at) || x.updated_at < 0) return false;
-  if (typeof x.deleted !== "boolean") return false;
-  if (x.deleted) return x.data === null;
-  if (!x.data || typeof x.data !== "object" || Array.isArray(x.data)) return false;
-  return JSON.stringify(x.data).length <= MAX_ROW_BYTES;
-}
-
-/** POST { rows } with the session token → upserts into this account's mirror. */
+/** POST { deviceId, changes: PushChange[] } with a Bearer token → per-change results. Safe to retry. */
 export async function POST(request: Request) {
-  const gate = syncGate(request);
-  if (!gate.ok) return gate.res;
-
-  const text = await request.text().catch(() => "");
-  if (!text || text.length > MAX_BODY) return Response.json({ error: "too_large" }, { status: 413 });
-  let rows: unknown;
+  if (!serverReady()) return fail("unavailable", 503);
+  const claims = await verifyAuth(request);
+  if (!claims) return fail("auth_required", 401);
+  const body = await readJson(request, PUSH_BATCH * MAX_RECORD_BYTES);
+  const changes = validateChanges(body?.changes);
+  if (!changes) return fail("bad_request", 400);
   try {
-    rows = (JSON.parse(text) as { rows?: unknown }).rows;
-  } catch {
-    return Response.json({ error: "bad_request" }, { status: 400 });
+    const store = await getStore();
+    if (!(await store.hitRateLimit(`sync:${claims.userId}`, 600, 3600))) return fail("throttled", 429);
+    return ok({ results: await pushChanges(store, claims.userId, deviceIdFrom(body?.deviceId), changes) });
+  } catch (e) {
+    console.error("sync_push_failed", e instanceof Error ? e.message.slice(0, 60) : "unknown");
+    return fail("server_failed", 502);
   }
-  if (!Array.isArray(rows) || rows.length > MAX_ROWS || !rows.every(valid)) {
-    return Response.json({ error: "bad_request" }, { status: 400 });
-  }
-  if (rows.length === 0) return Response.json({ ok: true });
-
-  // The account comes from the signed token only, never from the body.
-  const { error } = await getAdmin()
-    .from("sync_records")
-    .upsert(
-      rows.map((r) => ({ user_id: gate.claims.sub, tbl: r.tbl, id: r.id, data: r.data, updated_at: r.updated_at, deleted: r.deleted })),
-      { onConflict: "user_id,tbl,id" },
-    );
-  if (error) {
-    console.error("sync_push_failed", error.code);
-    return Response.json({ error: "server_failed" }, { status: 502 });
-  }
-  return Response.json({ ok: true });
 }

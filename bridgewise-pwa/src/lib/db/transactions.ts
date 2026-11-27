@@ -20,6 +20,7 @@ import {
 import { upsertCustomer } from "@/lib/db/customers";
 import {
   db,
+  type BridgeWiseDB,
   nextOrderId,
   nextTxnId,
   skuId,
@@ -378,8 +379,9 @@ async function nextLedgerSeq(
  */
 export async function recalculateDailyPocketStatement(
   dateKey: string,
+  database: BridgeWiseDB = db,
 ): Promise<void> {
-  const entries = await db.ledger_entries
+  const entries = await database.ledger_entries
     .where("date_key")
     .equals(dateKey)
     .toArray();
@@ -407,7 +409,7 @@ export async function recalculateDailyPocketStatement(
     }
   }
 
-  await db.daily_statements.put({
+  await database.daily_statements.put({
     date_key: dateKey,
     total_sales,
     total_expenses,

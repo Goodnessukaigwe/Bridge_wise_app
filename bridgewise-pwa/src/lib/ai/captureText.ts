@@ -1,4 +1,5 @@
 import { db } from "@/lib/db/dexie";
+import { authFetch } from "@/lib/auth/client";
 import {
   commitExpense,
   commitRestock,
@@ -83,7 +84,7 @@ async function tryParse(
     return null;
   }
   try {
-    const response = await fetch("/api/parse", {
+    const response = await authFetch("/api/parse", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

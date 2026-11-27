@@ -17,6 +17,7 @@ const ERRORS: Record<string, string> = {
   too_large: "That is too big to send. Try fewer or smaller photos.",
   busy: "The assistant is busy right now. Please try again.",
   unavailable: "The assistant is not switched on yet. You can still save the message as a draft.",
+  auth_required: "Please log in again to use the assistant. You can still save the message as a draft.",
 };
 
 export function AssistantSheet({

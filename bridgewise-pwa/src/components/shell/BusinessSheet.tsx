@@ -8,7 +8,6 @@ import {
   saveBusiness,
   type Business,
 } from "@/lib/business";
-import { BackupSection } from "@/components/shell/BackupSection";
 
 /** The form on its own, so the receipt sheet can show it the first time. */
 export function BusinessForm({
@@ -156,10 +155,9 @@ export function BusinessSheet({ onClose }: { onClose: () => void }) {
             </button>
           </div>
           <p className="mb-4 text-[15px] text-[#55517F]">
-            These appear at the top of the receipts you send. They stay on this phone.
+            These appear at the top of the receipts you send.
           </p>
           <BusinessForm initial={initial} onSaved={onClose} />
-          <BackupSection />
         </div>
       </div>
     </div>

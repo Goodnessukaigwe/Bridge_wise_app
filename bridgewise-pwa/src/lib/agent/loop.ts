@@ -1,3 +1,4 @@
+import { authFetch } from "@/lib/auth/client";
 import { ToolExecutor, type ToolOutcome } from "@/lib/agent/executor";
 import { TOOL_BY_NAME, wireTools } from "@/lib/agent/toolDefs";
 import type {
@@ -146,7 +147,7 @@ export function fetchTransport(deviceId: string): ModelTransport {
     }
     let res: Response;
     try {
-      res = await fetch("/api/agent", {
+      res = await authFetch("/api/agent", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-onrecord-device": deviceId },
         body: JSON.stringify(req),
@@ -202,16 +203,4 @@ export async function* parseNdjson(body: ReadableStream<Uint8Array>): AsyncGener
   }
 }
 
-export function deviceId(): string {
-  try {
-    const k = "onrecord_device";
-    let id = window.localStorage.getItem(k);
-    if (!id) {
-      id = crypto.randomUUID();
-      window.localStorage.setItem(k, id);
-    }
-    return id;
-  } catch {
-    return "anon";
-  }
-}
+export { deviceId } from "@/lib/device";
