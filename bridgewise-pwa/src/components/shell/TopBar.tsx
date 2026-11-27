@@ -4,6 +4,8 @@ import { Store, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSyncQueueCount } from "@/lib/db/hooks";
 import { flushParseQueue } from "@/lib/sync/syncQueue";
+import { startCloudSync } from "@/lib/sync/cloud";
+import { useCloudStatus } from "@/components/shell/BackupSection";
 
 export function TopBar({
   onOpenCustomers,
@@ -14,6 +16,10 @@ export function TopBar({
 }) {
   const [online, setOnline] = useState(true);
   const queueLength = useSyncQueueCount();
+  const cloud = useCloudStatus();
+
+  // Optional cloud backup. A no-op when Supabase is not configured.
+  useEffect(() => startCloudSync(), []);
 
   useEffect(() => {
     const sync = () => setOnline(navigator.onLine);
@@ -58,7 +64,15 @@ export function TopBar({
               !online ? "bg-[#F97316]" : queued ? "bg-[#F59E0B]" : "bg-[#10B981]"
             }`}
           />
-          {!online ? "Working offline" : queued ? "Waiting for network" : "Saved"}
+          {!online
+            ? "Working offline"
+            : queued
+              ? "Waiting for network"
+              : cloud.phase === "syncing"
+                ? "Backing up…"
+                : cloud.phase === "idle" && cloud.lastSyncedAt
+                  ? "Saved · backed up"
+                  : "Saved"}
         </p>
       </div>
       <button

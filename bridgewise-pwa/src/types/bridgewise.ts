@@ -48,6 +48,8 @@ export interface OrderLine {
 export type ProductType = "reseller" | "maker";
 
 export interface Sku {
+  /** ms epoch of the last local write; set by the sync hooks, never by app code. */
+  updated_at?: number;
   sku_id: string;
   display_name: string;
   stock_qty: number;
@@ -63,6 +65,8 @@ export interface Sku {
 }
 
 export interface LedgerEntry {
+  /** ms epoch of the last local write; set by the sync hooks, never by app code. */
+  updated_at?: number;
   txn_id: string;
   date_key: string;
   ref_order_id?: string;
@@ -79,6 +83,8 @@ export interface LedgerEntry {
 }
 
 export interface DailyStatement {
+  /** ms epoch of the last local write; set by the sync hooks, never by app code. */
+  updated_at?: number;
   date_key: string;
   total_sales: number;
   total_expenses: number;
@@ -87,6 +93,8 @@ export interface DailyStatement {
 }
 
 export interface Customer {
+  /** ms epoch of the last local write; set by the sync hooks, never by app code. */
+  updated_at?: number;
   customer_id: string;
   name: string;
   saved_addresses: string[];
@@ -96,6 +104,8 @@ export interface Customer {
 }
 
 export interface Order {
+  /** ms epoch of the last local write; set by the sync hooks, never by app code. */
+  updated_at?: number;
   order_id: string;
   customer_name: string;
   items: OrderLine[];

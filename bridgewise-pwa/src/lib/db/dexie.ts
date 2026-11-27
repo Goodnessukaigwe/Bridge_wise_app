@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import type { ChatMessage } from "@/lib/agent/types";
+import { installSyncStamps, SYNCED_TABLES, type SyncTombstone } from "@/lib/sync/stamps";
 import type {
   Customer,
   DailyStatement,
@@ -20,6 +21,7 @@ export class BridgeWiseDB extends Dexie {
   customers!: EntityTable<Customer, "customer_id">;
   sync_queue!: EntityTable<SyncQueueRow, "id">;
   chat_messages!: EntityTable<ChatMessage, "id">;
+  sync_tombstones!: EntityTable<SyncTombstone, "key">;
 
   constructor() {
     super("BridgeWise");
@@ -38,6 +40,30 @@ export class BridgeWiseDB extends Dexie {
     this.version(3).stores({
       chat_messages: "&id, at",
     });
+    // Cloud sync: index the change stamp on the five mirrored stores and add
+    // a store for local deletes. Existing rows are stamped so the first
+    // backup sends everything already on the phone.
+    this.version(4)
+      .stores({
+        orders: "&order_id, status, date_key, ledger_committed, updated_at",
+        inventory: "&sku_id, status_color, updated_at",
+        ledger_entries: "&txn_id, date_key, entry_type, ref_order_id, updated_at",
+        daily_statements: "&date_key, updated_at",
+        customers: "&customer_id, name, updated_at",
+        sync_tombstones: "&key, updated_at",
+      })
+      .upgrade(async (tx) => {
+        const now = Date.now();
+        for (const name of SYNCED_TABLES) {
+          await tx
+            .table(name)
+            .toCollection()
+            .modify((row: { updated_at?: number }) => {
+              if (typeof row.updated_at !== "number") row.updated_at = now;
+            });
+        }
+      });
+    installSyncStamps(this);
   }
 }
 
