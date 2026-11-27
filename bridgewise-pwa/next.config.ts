@@ -20,7 +20,17 @@ const withPWA = withPWAInit({
 });
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  env: {
+    // Show "Backup & sync" only when the server has everything it needs.
+    // Only this on/off flag reaches the browser, never the keys themselves.
+    NEXT_PUBLIC_BACKUP_ENABLED:
+      process.env.RESEND_API_KEY?.trim() &&
+      process.env.RESEND_FROM?.trim() &&
+      process.env.SUPABASE_SECRET_KEY?.trim() &&
+      (process.env.AUTH_SECRET?.trim().length ?? 0) >= 32
+        ? "1"
+        : "",
+  },
 };
 
 export default withPWA(nextConfig);

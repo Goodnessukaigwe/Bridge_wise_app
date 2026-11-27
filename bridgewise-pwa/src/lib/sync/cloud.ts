@@ -1,8 +1,10 @@
-import type { Session } from "@supabase/supabase-js";
 import { db } from "@/lib/db/dexie";
 import { syncOnce } from "@/lib/sync/cloudSync";
+import { httpRemote, SignedOutError } from "@/lib/sync/httpRemote";
 import { observeStamp, setLocalWriteListener, SYNCED_TABLES } from "@/lib/sync/stamps";
-import { cloudConfigured, getSupabase, supabaseRemote } from "@/lib/sync/supabase";
+
+/** Set at build time from the server env (next.config.ts): backup is offered only when the server can do it. */
+export const cloudConfigured = process.env.NEXT_PUBLIC_BACKUP_ENABLED === "1";
 
 export type CloudPhase = "off" | "signed_out" | "idle" | "syncing" | "error";
 
@@ -16,13 +18,36 @@ export type CloudStatus = {
   error: string | null;
 };
 
-let status: CloudStatus = {
+type BackupSession = { token: string; email: string; accountId: string; exp: number };
+const SESSION_KEY = "onrecord_backup_session";
+
+function loadSession(): BackupSession | null {
+  try {
+    const s = JSON.parse(window.localStorage.getItem(SESSION_KEY) ?? "null") as BackupSession | null;
+    if (!s || typeof s.token !== "string" || typeof s.accountId !== "string" || !(s.exp > Date.now())) return null;
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+function storeSession(s: BackupSession | null) {
+  try {
+    if (s) window.localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+    else window.localStorage.removeItem(SESSION_KEY);
+  } catch {
+    /* Private mode: backup lasts until the app is closed. */
+  }
+}
+
+const INITIAL: CloudStatus = {
   configured: cloudConfigured,
   phase: cloudConfigured ? "signed_out" : "off",
   email: null,
   lastSyncedAt: null,
   error: null,
 };
+let status: CloudStatus = INITIAL;
 const listeners = new Set<() => void>();
 
 function setStatus(patch: Partial<CloudStatus>) {
@@ -38,21 +63,25 @@ export function subscribeCloud(fn: () => void): () => void {
 export function getCloudStatus(): CloudStatus {
   return status;
 }
-const SERVER_STATUS: CloudStatus = { ...status };
 export function getServerCloudStatus(): CloudStatus {
-  return SERVER_STATUS;
+  return INITIAL;
 }
 
-let session: Session | null = null;
+let session: BackupSession | null = null;
 let running: Promise<void> | null = null;
 let again = false;
 let debounce: ReturnType<typeof setTimeout> | null = null;
 
-function friendly(e: unknown): string {
-  const msg = e instanceof Error ? e.message : String(e);
-  if (/42P01|relation .* does not exist|PGRST205/i.test(msg)) return "Backup is not set up on the server yet.";
-  if (/JWT|401|403|42501/i.test(msg)) return "Please sign in again.";
-  return "Could not reach backup. We will try again.";
+function setSession(s: BackupSession | null, error: string | null = null) {
+  const wasSignedIn = !!session;
+  session = s;
+  storeSession(s);
+  if (!s) {
+    setStatus({ phase: "signed_out", email: null, error });
+    return;
+  }
+  setStatus({ email: s.email, phase: "idle", error: null });
+  if (!wasSignedIn) void syncNow();
 }
 
 /**
@@ -64,17 +93,20 @@ export function syncNow(): Promise<void> {
     again = true;
     return running;
   }
-  const sb = getSupabase();
-  if (!sb || !session) return Promise.resolve();
+  if (!session) return Promise.resolve();
   if (typeof navigator !== "undefined" && navigator.onLine === false) return Promise.resolve();
 
-  const remote = supabaseRemote(sb, session.user.id);
+  const s = session;
   setStatus({ phase: "syncing" });
-  running = syncOnce(remote)
+  running = syncOnce(httpRemote(s.token, s.accountId))
     .then(() => setStatus({ phase: "idle", lastSyncedAt: Date.now(), error: null }))
     .catch((e) => {
+      if (e instanceof SignedOutError) {
+        setSession(null, "Please sign in again to keep backing up.");
+        return;
+      }
       console.error("cloud_sync_failed", e instanceof Error ? e.message.slice(0, 120) : "");
-      setStatus({ phase: "error", error: friendly(e) });
+      setStatus({ phase: "error", error: "Could not reach backup. We will try again." });
     })
     .finally(() => {
       running = null;
@@ -106,26 +138,13 @@ async function seedStampClock() {
 
 let started = false;
 
-/** Call once on app start. Does nothing when Supabase is not configured. */
+/** Call once on app start. Does nothing when backup is not configured. */
 export function startCloudSync(): () => void {
-  const sb = getSupabase();
-  if (!sb || started) return () => {};
+  if (!cloudConfigured || started || typeof window === "undefined") return () => {};
   started = true;
 
-  const applySession = (s: Session | null) => {
-    const wasSignedIn = !!session;
-    session = s;
-    if (!s) {
-      setStatus({ phase: "signed_out", email: null, error: null });
-      return;
-    }
-    setStatus({ email: s.user.email ?? null, phase: status.phase === "syncing" ? "syncing" : "idle" });
-    if (!wasSignedIn) void syncNow();
-  };
-
   void seedStampClock().catch(() => {});
-  void sb.auth.getSession().then(({ data }) => applySession(data.session));
-  const { data: sub } = sb.auth.onAuthStateChange((_event, s) => applySession(s));
+  setSession(loadSession());
 
   setLocalWriteListener(() => scheduleSync());
   const onOnline = () => void syncNow();
@@ -137,7 +156,6 @@ export function startCloudSync(): () => void {
 
   return () => {
     started = false;
-    sub.subscription.unsubscribe();
     setLocalWriteListener(null);
     window.removeEventListener("online", onOnline);
     document.removeEventListener("visibilitychange", onVisible);
@@ -148,33 +166,53 @@ export function startCloudSync(): () => void {
 
 export type AuthResult = { ok: true } | { ok: false; message: string };
 
-function authMessage(e: { message?: string; status?: number; code?: string } | null): string {
-  const m = `${e?.code ?? ""} ${e?.message ?? ""}`.toLowerCase();
-  if (m.includes("rate") || e?.status === 429) return "Too many tries. Please wait a minute and try again.";
-  if (m.includes("expired") || m.includes("invalid") || m.includes("otp")) return "That code is wrong or has expired. Check the email or send a new code.";
-  if (m.includes("email")) return "Please check the email address.";
-  return "Something went wrong. Please try again.";
+const AUTH_MESSAGES: Record<string, string> = {
+  bad_email: "Please check the email address.",
+  throttled: "Please wait a minute before asking for another code.",
+  email_failed: "We could not send the email. Please try again.",
+  invalid_code: "That code is wrong or has expired. Check the email or send a new code.",
+  too_many_attempts: "Too many wrong tries. Please send a new code.",
+  unavailable: "Backup is not available right now. Please try again later.",
+};
+
+async function authPost(path: string, body: unknown): Promise<{ ok: true; data: unknown } | { ok: false; message: string }> {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return { ok: false, message: "You are offline. Connect to the internet and try again." };
+  }
+  try {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) return { ok: false, message: AUTH_MESSAGES[data.error ?? ""] ?? "Something went wrong. Please try again." };
+    return { ok: true, data };
+  } catch {
+    return { ok: false, message: "Could not connect. Please try again." };
+  }
 }
 
-/** Emails a 6-digit sign-in code. Creates the account on first use. */
+/** Emails a 6-digit sign-in code (sent by the app's server through Resend). */
 export async function sendSignInCode(email: string): Promise<AuthResult> {
-  const sb = getSupabase();
-  if (!sb) return { ok: false, message: "Backup is not available in this version." };
-  const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
-  return error ? { ok: false, message: authMessage(error) } : { ok: true };
+  const r = await authPost("/api/auth/send-code", { email: email.trim() });
+  return r.ok ? { ok: true } : r;
 }
 
 export async function verifySignInCode(email: string, code: string): Promise<AuthResult> {
-  const sb = getSupabase();
-  if (!sb) return { ok: false, message: "Backup is not available in this version." };
-  const { error } = await sb.auth.verifyOtp({ email: email.trim(), token: code.replace(/\D/g, ""), type: "email" });
-  return error ? { ok: false, message: authMessage(error) } : { ok: true };
+  const r = await authPost("/api/auth/verify", { email: email.trim(), code: code.replace(/\D/g, "") });
+  if (!r.ok) return r;
+  const s = r.data as BackupSession;
+  if (typeof s?.token !== "string" || typeof s.accountId !== "string") {
+    return { ok: false, message: "Something went wrong. Please try again." };
+  }
+  setSession({ token: s.token, email: s.email, accountId: s.accountId, exp: s.exp });
+  return { ok: true };
 }
 
-/** Stops backup on this phone. Local data stays. */
+/** Stops backup on this phone after a last upload. Local data stays. */
 export async function signOutOfBackup(): Promise<void> {
-  const sb = getSupabase();
-  if (!sb) return;
   await syncNow().catch(() => {});
-  await sb.auth.signOut({ scope: "local" });
+  setSession(null);
 }

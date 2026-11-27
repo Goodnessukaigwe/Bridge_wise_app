@@ -155,7 +155,7 @@ export function BackupSection() {
             Code
             <input
               value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
               className="field mt-1 tracking-[0.3em]"
               inputMode="numeric"
               autoComplete="one-time-code"

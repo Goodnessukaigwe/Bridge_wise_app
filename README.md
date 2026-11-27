@@ -315,7 +315,7 @@ Public HTTPS is required for the service worker, Add to Home Screen, Share Targe
 
 1. Import the Git repository at [vercel.com/new](https://vercel.com/new). Framework: **Next.js**.
 2. Set **Root Directory** to `bridgewise-pwa`.
-3. Environment Variables (Production and Preview): `GEMINI_API_KEY` only, server-side. Do **not** prefix `NEXT_PUBLIC_`. Optional: `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (anon/publishable key only, never `service_role`) to turn on cloud backup; run `bridgewise-pwa/supabase/migrations/*.sql` once in the Supabase SQL Editor first. Do **not** add Stripe, maps or WhatsApp Business keys. Do not paste the real key into this README.
+3. Environment Variables (Production and Preview): `GEMINI_API_KEY` only, server-side. Do **not** prefix `NEXT_PUBLIC_`. Optional cloud backup (all server-only): `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `RESEND_API_KEY`, `RESEND_FROM`, `AUTH_SECRET`; see `bridgewise-pwa/.env.example`, and run `bridgewise-pwa/supabase/migrations/*.sql` in order first. Do **not** add Stripe, maps or WhatsApp Business keys. Do not paste the real key into this README.
 4. Deploy, then on Android Chrome open the `https://…` URL → **Add to Home Screen** → share a WhatsApp chat into BridgeWise.
 
 Local production gate (Node 22, inside `bridgewise-pwa`): `npx tsc --noEmit && npm test && npm run build`.
