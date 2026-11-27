@@ -194,7 +194,7 @@ async function authPost(path: string, body: unknown): Promise<{ ok: true; data: 
   }
 }
 
-/** Emails a 6-digit sign-in code (sent by the app's server through Resend). */
+/** Emails a 6-digit sign-in code (sent by the app's server from its Gmail account). */
 export async function sendSignInCode(email: string): Promise<AuthResult> {
   const r = await authPost("/api/auth/send-code", { email: email.trim() });
   return r.ok ? { ok: true } : r;

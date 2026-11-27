@@ -1,6 +1,6 @@
 import { createThrottle } from "@/lib/agent/throttle";
 import { authConfigured, hashCode, newCode, normalizeEmail } from "@/lib/server/authToken";
-import { emailConfigured, sendCodeEmail } from "@/lib/server/resend";
+import { emailConfigured, sendCodeEmail } from "@/lib/server/mailer";
 import { dbConfigured, getAdmin } from "@/lib/server/supabaseAdmin";
 
 export const runtime = "nodejs";
@@ -13,7 +13,7 @@ const perEmail = createThrottle(4, 10 * 60_000);
 
 const fail = (error: string, status: number) => Response.json({ error }, { status });
 
-/** POST { email } → emails a 6-digit code via Resend. */
+/** POST { email } → emails a 6-digit code from the Gmail account. */
 export async function POST(request: Request) {
   if (!authConfigured() || !dbConfigured() || !emailConfigured()) return fail("unavailable", 503);
 
@@ -50,10 +50,10 @@ export async function POST(request: Request) {
     return fail("unavailable", 503);
   }
 
-  const sent = await sendCodeEmail(email, code).catch(() => ({ ok: false as const, status: 0 }));
+  const sent = await sendCodeEmail(email, code);
   if (!sent.ok) {
     // Status only; never the address or the code.
-    console.error("resend_failed", sent.status);
+    console.error("email_send_failed", sent.status);
     return fail("email_failed", 502);
   }
   return Response.json({ ok: true });
