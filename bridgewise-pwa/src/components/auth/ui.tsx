@@ -19,13 +19,13 @@ export function AuthShell({
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4">
       <div className="mb-2 h-11">
         {onBack ? (
-          <button type="button" onClick={onBack} aria-label="Back" className="icon-btn -ml-2 text-[#3B3670] active:bg-[#F1F0F8]">
+          <button type="button" onClick={onBack} aria-label="Back" className="icon-btn -ml-2 text-[#2F3D35] active:bg-[#EEF3F0]">
             <ArrowLeft className="size-6" aria-hidden />
           </button>
         ) : null}
       </div>
-      <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-[#0F0A2E]">{title}</h1>
-      {sub ? <div className="mt-2 text-[15px] leading-snug text-[#55517F]">{sub}</div> : null}
+      <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-[#0F1A14]">{title}</h1>
+      {sub ? <div className="mt-2 text-[15px] leading-snug text-[#5D6B63]">{sub}</div> : null}
       <div className="mt-6 flex flex-col gap-4">{children}</div>
     </div>
   );
@@ -106,7 +106,7 @@ export function PasswordField({
 }) {
   const [show, setShow] = useState(false);
   const s = passwordStrength(value);
-  const colours = ["bg-[#E6E4F2]", "bg-[#F59E0B]", "bg-[#10B981]", "bg-[#059669]"];
+  const colours = ["bg-[#E3EAE6]", "bg-[#F59E0B]", "bg-[#10B981]", "bg-[#059669]"];
   return (
     <div>
       <label className="label">
@@ -126,7 +126,7 @@ export function PasswordField({
             type="button"
             onClick={() => setShow((v) => !v)}
             aria-label={show ? "Hide password" : "Show password"}
-            className="absolute right-1 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-xl text-[#55517F]"
+            className="absolute right-1 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-xl text-[#5D6B63]"
           >
             {show ? <EyeOff className="size-5" aria-hidden /> : <Eye className="size-5" aria-hidden />}
           </button>
@@ -185,7 +185,7 @@ export function CodeBoxes({ value, onChange, disabled }: { value: string; onChan
           autoComplete={i === 0 ? "one-time-code" : "off"}
           aria-label={`Digit ${i + 1}`}
           disabled={disabled}
-          className="field h-14 w-0 flex-1 px-0 text-center text-[24px] font-extrabold text-[#17104A]"
+          className="field h-14 w-0 flex-1 px-0 text-center text-[24px] font-extrabold text-[#0B4D35]"
           maxLength={6}
         />
       ))}
@@ -199,7 +199,7 @@ export function LinkButton({ onClick, children, disabled }: { onClick: () => voi
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="min-h-11 text-[15px] font-bold text-[#3B3670] underline underline-offset-2 disabled:opacity-50"
+      className="min-h-11 text-[15px] font-bold text-[#2F3D35] underline underline-offset-2 disabled:opacity-50"
     >
       {children}
     </button>

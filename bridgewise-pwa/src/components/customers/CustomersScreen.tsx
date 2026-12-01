@@ -21,14 +21,14 @@ export function CustomersScreen({
     <div className="app-surface absolute inset-0 z-40 flex justify-center" style={{ animation: "tabFadeIn 200ms ease both" }}>
       <div className="flex h-full w-full max-w-md flex-col">
         <div className="flex shrink-0 items-center gap-2 px-4 pb-3 pt-5">
-          <button type="button" onClick={onClose} aria-label="Back" className="icon-btn bg-white text-[#17104A] shadow-sm">
+          <button type="button" onClick={onClose} aria-label="Back" className="icon-btn bg-white text-[#0B4D35] shadow-sm">
             <ArrowLeft className="size-5" />
           </button>
-          <h2 className="text-[20px] font-extrabold tracking-tight text-[#0F0A2E]">Customers</h2>
+          <h2 className="text-[20px] font-extrabold tracking-tight text-[#0F1A14]">Customers</h2>
         </div>
         <div className="px-4">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-[#6B6898]" aria-hidden />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-[#6F7D75]" aria-hidden />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -46,7 +46,7 @@ export function CustomersScreen({
               body={query ? "Try a different name or number." : "Customers appear here when you save an order."}
             />
           ) : (
-            <ul className="card divide-y divide-[#F0EEF9] overflow-hidden">
+            <ul className="card divide-y divide-[#EEF3F0] overflow-hidden">
               {rows.map((s, i) => (
                 <CustomerRow key={s.customer.customer_id} summary={s} index={i} onOpen={onOpenCustomer} />
               ))}

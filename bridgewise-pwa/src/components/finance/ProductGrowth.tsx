@@ -34,14 +34,14 @@ function toneClasses(tone: Tone) {
     ? "text-[#047857]"
     : tone === "down"
       ? "text-[#C2410C]"
-      : "text-[#55517F]";
+      : "text-[#5D6B63]";
 }
 
 function ToneIcon({ tone }: { tone: Tone }) {
   const cls = "size-4 shrink-0";
   if (tone === "up") return <ArrowUp className={`${cls} text-[#10B981]`} strokeWidth={3} aria-hidden />;
   if (tone === "down") return <ArrowDown className={`${cls} text-[#F97316]`} strokeWidth={3} aria-hidden />;
-  return <Minus className={`${cls} text-[#8C88B0]`} strokeWidth={3} aria-hidden />;
+  return <Minus className={`${cls} text-[#93A098]`} strokeWidth={3} aria-hidden />;
 }
 
 function Compare({ tone, text }: { tone: Tone; text: string }) {
@@ -59,7 +59,7 @@ function Sparkline({ values, tone }: { values: number[]; tone: Tone }) {
   const max = Math.max(...values, 1);
   const step = values.length > 1 ? (w - 8) / (values.length - 1) : w - 8;
   const pts = values.map((v, i) => [4 + i * step, h - 3 - (v / max) * (h - 8)] as const);
-  const color = tone === "down" ? "#F97316" : tone === "up" ? "#10B981" : "#17104A";
+  const color = tone === "down" ? "#F97316" : tone === "up" ? "#10B981" : "#0B4D35";
   const last = pts[pts.length - 1];
   return (
     <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden="true" className="shrink-0 overflow-visible">
@@ -87,7 +87,7 @@ function BarChart({ bars, label }: { bars: Bar[]; label: string }) {
   const barW = Math.min(34, slot * 0.62);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={label}>
-      <line x1="0" x2={W} y1={H - bottom} y2={H - bottom} stroke="#DAD7EE" strokeWidth="1.5" />
+      <line x1="0" x2={W} y1={H - bottom} y2={H - bottom} stroke="#D5DFD9" strokeWidth="1.5" />
       {bars.map((b, i) => {
         const h = b.value > 0 ? Math.max(4, (b.value / max) * plotH) : 0;
         const x = i * slot + (slot - barW) / 2;
@@ -101,15 +101,15 @@ function BarChart({ bars, label }: { bars: Bar[]; label: string }) {
                 width={barW}
                 height={h}
                 rx="7"
-                fill={b.highlight ? "#F59E0B" : "#17104A"}
+                fill={b.highlight ? "#F59E0B" : "#0B4D35"}
                 className="anim-bar"
                 style={{ animationDelay: `${i * 40}ms` }}
               />
             ) : (
-              <rect x={x} y={H - bottom - 3} width={barW} height="3" rx="1.5" fill="#DAD7EE" />
+              <rect x={x} y={H - bottom - 3} width={barW} height="3" rx="1.5" fill="#D5DFD9" />
             )}
             {b.value > 0 ? (
-              <text x={x + barW / 2} y={y - 6} textAnchor="middle" fontSize="12.5" fontWeight="700" fill="#0F0A2E">
+              <text x={x + barW / 2} y={y - 6} textAnchor="middle" fontSize="12.5" fontWeight="700" fill="#0F1A14">
                 {shortNaira(b.value)}
               </text>
             ) : null}
@@ -119,7 +119,7 @@ function BarChart({ bars, label }: { bars: Bar[]; label: string }) {
               textAnchor="middle"
               fontSize="13"
               fontWeight={b.highlight ? 800 : 600}
-              fill={b.highlight ? "#0F0A2E" : "#55517F"}
+              fill={b.highlight ? "#0F1A14" : "#5D6B63"}
             >
               {b.label}
             </text>
@@ -175,7 +175,7 @@ function ProductDetail({
           <div className="sheet-grab" />
           <div className="mb-2 flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 id={titleId} className="truncate text-[20px] font-extrabold tracking-tight text-[#0F0A2E]">
+              <h2 id={titleId} className="truncate text-[20px] font-extrabold tracking-tight text-[#0F1A14]">
                 {row.name}
               </h2>
               <Compare tone={cmp.tone} text={cmp.text} />
@@ -185,34 +185,34 @@ function ProductDetail({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="icon-btn shrink-0 bg-[#F1F0F8] text-[#3B3670]"
+              className="icon-btn shrink-0 bg-[#EEF3F0] text-[#2F3D35]"
             >
               <X className="size-5" aria-hidden />
             </button>
           </div>
           <dl className="mt-3 grid grid-cols-2 gap-2.5">
-            <div className="rounded-2xl bg-[#F4F3FF] px-3 py-2.5">
-              <dt className="text-[12px] font-bold text-[#55517F]">Sold</dt>
-              <dd className="amount text-[20px] font-extrabold text-[#0F0A2E]">{row.units}</dd>
+            <div className="rounded-2xl bg-[#F3F6F4] px-3 py-2.5">
+              <dt className="text-[12px] font-bold text-[#5D6B63]">Sold</dt>
+              <dd className="amount text-[20px] font-extrabold text-[#0F1A14]">{row.units}</dd>
             </div>
-            <div className="rounded-2xl bg-[#F4F3FF] px-3 py-2.5">
-              <dt className="text-[12px] font-bold text-[#55517F]">Stock left</dt>
-              <dd className="amount text-[20px] font-extrabold text-[#0F0A2E]">
+            <div className="rounded-2xl bg-[#F3F6F4] px-3 py-2.5">
+              <dt className="text-[12px] font-bold text-[#5D6B63]">Stock left</dt>
+              <dd className="amount text-[20px] font-extrabold text-[#0F1A14]">
                 {stockLeft ?? "—"}
               </dd>
             </div>
-            <div className="rounded-2xl bg-[#F4F3FF] px-3 py-2.5">
-              <dt className="text-[12px] font-bold text-[#55517F]">Money made</dt>
-              <dd className="amount text-[18px] font-extrabold text-[#17104A]">{naira(row.revenue)}</dd>
+            <div className="rounded-2xl bg-[#F3F6F4] px-3 py-2.5">
+              <dt className="text-[12px] font-bold text-[#5D6B63]">Money made</dt>
+              <dd className="amount text-[18px] font-extrabold text-[#0B4D35]">{naira(row.revenue)}</dd>
             </div>
             <div className="rounded-2xl bg-[#E4F8EE] px-3 py-2.5">
               <dt className="text-[12px] font-bold text-[#065F46]">Profit made</dt>
               <dd className="amount text-[18px] font-extrabold text-[#065F46]">{naira(row.profit)}</dd>
             </div>
           </dl>
-          <p className="mt-4 text-[14px] font-bold text-[#0F0A2E]">
+          <p className="mt-4 text-[14px] font-bold text-[#0F1A14]">
             Sales over time{" "}
-            <span className="font-medium text-[#55517F]">
+            <span className="font-medium text-[#5D6B63]">
               ({period === "month" ? "last 30 days" : "last 7 days"})
             </span>
           </p>
@@ -246,7 +246,7 @@ export function ProductGrowth() {
 
   return (
     <section className="mt-8" aria-labelledby="growth-title">
-      <h2 id="growth-title" className="text-[20px] font-extrabold tracking-tight text-[#0F0A2E]">
+      <h2 id="growth-title" className="text-[20px] font-extrabold tracking-tight text-[#0F1A14]">
         How your products are doing
       </h2>
 
@@ -258,7 +258,7 @@ export function ProductGrowth() {
         />
       ) : (
         <>
-          <div role="tablist" aria-label="Time period" className="mt-3 flex gap-1 rounded-2xl bg-[#E9E7F7] p-1">
+          <div role="tablist" aria-label="Time period" className="mt-3 flex gap-1 rounded-2xl bg-[#E9F0EC] p-1">
             {PERIODS.map((p) => (
               <button
                 key={p.id}
@@ -267,19 +267,19 @@ export function ProductGrowth() {
                 aria-selected={period === p.id}
                 onClick={() => setPeriod(p.id)}
                 className={`min-h-11 flex-1 rounded-xl px-1 text-[14px] font-bold transition-colors active:scale-[0.97] ${
-                  period === p.id ? "bg-white text-[#17104A] shadow-sm" : "text-[#55517F]"
+                  period === p.id ? "bg-white text-[#0B4D35] shadow-sm" : "text-[#5D6B63]"
                 }`}
               >
                 {p.label}
               </button>
             ))}
           </div>
-          <p className="mt-1.5 text-[13px] text-[#55517F]">{hint}</p>
+          <p className="mt-1.5 text-[13px] text-[#5D6B63]">{hint}</p>
 
           {summary.rows.length === 0 ? (
             <div className="card mt-4 px-4 py-6 text-center">
-              <p className="text-[16px] font-bold text-[#0F0A2E]">No sales in this time yet</p>
-              <p className="mt-1 text-[14px] text-[#55517F]">
+              <p className="text-[16px] font-bold text-[#0F1A14]">No sales in this time yet</p>
+              <p className="mt-1 text-[14px] text-[#5D6B63]">
                 {summary.prevRevenue > 0
                   ? `You sold ${naira(summary.prevRevenue)} ${periodWord(period)}.`
                   : "Try another time, or mark an order as sold."}
@@ -293,7 +293,7 @@ export function ProductGrowth() {
                     <p className="flex items-center gap-1 text-[12px] font-extrabold text-[#7A4300]">
                       <Crown className="size-4" aria-hidden /> Best seller
                     </p>
-                    <p className="mt-1 truncate text-[16px] font-extrabold text-[#0F0A2E]">
+                    <p className="mt-1 truncate text-[16px] font-extrabold text-[#0F1A14]">
                       {summary.bestSeller.name}
                     </p>
                     <p className="text-[13px] font-semibold text-[#7A4300]">
@@ -306,7 +306,7 @@ export function ProductGrowth() {
                     <p className="flex items-center gap-1 text-[12px] font-extrabold text-[#065F46]">
                       <TrendingUp className="size-4" aria-hidden /> Most profit
                     </p>
-                    <p className="mt-1 truncate text-[16px] font-extrabold text-[#0F0A2E]">
+                    <p className="mt-1 truncate text-[16px] font-extrabold text-[#0F1A14]">
                       {summary.topProfit.name}
                     </p>
                     <p className="amount text-[13px] font-semibold text-[#065F46]">
@@ -318,8 +318,8 @@ export function ProductGrowth() {
 
               <div className="card mt-3 p-4">
                 <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-[14px] font-bold text-[#0F0A2E]">Total sales</p>
-                  <p className="amount text-[20px] font-extrabold text-[#17104A]">{naira(summary.revenue)}</p>
+                  <p className="text-[14px] font-bold text-[#0F1A14]">Total sales</p>
+                  <p className="amount text-[20px] font-extrabold text-[#0B4D35]">{naira(summary.revenue)}</p>
                 </div>
                 <div className="mt-0.5">
                   <Compare tone={total.tone} text={total.text} />
@@ -342,14 +342,14 @@ export function ProductGrowth() {
                         onClick={() => setOpenId(row.productId)}
                         className="card flex w-full items-center gap-3 px-4 py-3 text-left transition-transform active:scale-[0.985]"
                       >
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#ECE9FB] text-[14px] font-extrabold text-[#17104A]">
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#E4F1EA] text-[14px] font-extrabold text-[#0B4D35]">
                           {i + 1}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[16px] font-bold text-[#0F0A2E]">{row.name}</span>
-                          <span className="block text-[13px] text-[#55517F]">
+                          <span className="block truncate text-[16px] font-bold text-[#0F1A14]">{row.name}</span>
+                          <span className="block text-[13px] text-[#5D6B63]">
                             {row.units} sold ·{" "}
-                            <span className="amount font-semibold text-[#0F0A2E]">{naira(row.revenue)}</span>
+                            <span className="amount font-semibold text-[#0F1A14]">{naira(row.revenue)}</span>
                           </span>
                           <span className="amount block text-[13px] font-semibold text-[#065F46]">
                             {naira(row.profit)} profit

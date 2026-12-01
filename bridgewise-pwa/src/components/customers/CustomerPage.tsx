@@ -107,10 +107,10 @@ export function CustomerPage({
     >
       <div className="flex h-full w-full max-w-md flex-col">
         <div className="flex shrink-0 items-center gap-2 px-4 pb-2 pt-5">
-          <button type="button" onClick={onClose} aria-label="Back" className="icon-btn bg-white text-[#17104A] shadow-sm">
+          <button type="button" onClick={onClose} aria-label="Back" className="icon-btn bg-white text-[#0B4D35] shadow-sm">
             <ArrowLeft className="size-5" />
           </button>
-          <h2 className="text-[18px] font-extrabold tracking-tight text-[#0F0A2E]">Customer</h2>
+          <h2 className="text-[18px] font-extrabold tracking-tight text-[#0F1A14]">Customer</h2>
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 pb-10">
@@ -118,8 +118,8 @@ export function CustomerPage({
             <>
               <div className="card flex flex-col items-center px-4 pb-4 pt-5 text-center">
                 <Avatar name={customer.name} size="lg" />
-                <p className="mt-2 text-[22px] font-extrabold leading-tight tracking-tight text-[#0F0A2E]">{customer.name}</p>
-                <p className="amount text-[15px] text-[#55517F]">{shown || "No phone number yet"}</p>
+                <p className="mt-2 text-[22px] font-extrabold leading-tight tracking-tight text-[#0F1A14]">{customer.name}</p>
+                <p className="amount text-[15px] text-[#5D6B63]">{shown || "No phone number yet"}</p>
                 <div className="mt-3 grid w-full grid-cols-2 gap-2.5">
                   <button
                     type="button"
@@ -143,18 +143,18 @@ export function CustomerPage({
 
               <div className="mt-3 grid grid-cols-3 gap-2.5">
                 <div className="card px-3 py-3">
-                  <p className="text-[12px] font-bold text-[#55517F]">Total spent</p>
-                  <p className="mt-0.5 text-[16px] font-extrabold leading-tight text-[#17104A]">
+                  <p className="text-[12px] font-bold text-[#5D6B63]">Total spent</p>
+                  <p className="mt-0.5 text-[16px] font-extrabold leading-tight text-[#0B4D35]">
                     <CountUp value={spent} format={naira} />
                   </p>
                 </div>
                 <div className="card px-3 py-3">
-                  <p className="text-[12px] font-bold text-[#55517F]">Orders</p>
-                  <p className="amount mt-0.5 text-[16px] font-extrabold leading-tight text-[#17104A]">{mine.length}</p>
+                  <p className="text-[12px] font-bold text-[#5D6B63]">Orders</p>
+                  <p className="amount mt-0.5 text-[16px] font-extrabold leading-tight text-[#0B4D35]">{mine.length}</p>
                 </div>
                 <div className="card px-3 py-3">
-                  <p className="text-[12px] font-bold text-[#55517F]">Last order</p>
-                  <p className="mt-0.5 text-[14px] font-extrabold leading-tight text-[#17104A]">
+                  <p className="text-[12px] font-bold text-[#5D6B63]">Last order</p>
+                  <p className="mt-0.5 text-[14px] font-extrabold leading-tight text-[#0B4D35]">
                     {last ? formatShortDate(last) : "—"}
                   </p>
                 </div>
@@ -176,13 +176,13 @@ export function CustomerPage({
                   </button>
                 ) : null}
                 {note ? (
-                  <p className="mt-1 text-[13px] font-semibold text-[#55517F]" role="status">
+                  <p className="mt-1 text-[13px] font-semibold text-[#5D6B63]" role="status">
                     {note}
                   </p>
                 ) : null}
               </div>
 
-              <h3 className="mt-5 text-[17px] font-extrabold tracking-tight text-[#0F0A2E]">Orders</h3>
+              <h3 className="mt-5 text-[17px] font-extrabold tracking-tight text-[#0F1A14]">Orders</h3>
               {mine.length === 0 ? (
                 <EmptyState
                   art={<InboxArt className="w-full" />}
@@ -203,42 +203,42 @@ export function CustomerPage({
                           className="flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left"
                         >
                           <span className="min-w-0 flex-1">
-                            <span className="block text-[13px] font-semibold text-[#55517F]">{formatShortDate(o.date_key)}</span>
-                            <span className="block truncate text-[15px] font-bold text-[#0F0A2E]">
+                            <span className="block text-[13px] font-semibold text-[#5D6B63]">{formatShortDate(o.date_key)}</span>
+                            <span className="block truncate text-[15px] font-bold text-[#0F1A14]">
                               {o.items.length === 0
                                 ? "Chat not matched to a product yet"
                                 : o.items.map((l) => `${l.quantity}× ${l.product_name}`).join(", ")}
                             </span>
                             <span className="mt-1 flex items-center gap-2">
-                              <span className="amount text-[15px] font-extrabold text-[#17104A]">
+                              <span className="amount text-[15px] font-extrabold text-[#0B4D35]">
                                 {o.items.length ? naira(gross(o.items)) : "—"}
                               </span>
                               <span className={`pill ${st.cls}`}>{st.label}</span>
                             </span>
                           </span>
                           <ChevronDown
-                            className={`size-5 shrink-0 text-[#6B6898] transition-transform ${isOpen ? "rotate-180" : ""}`}
+                            className={`size-5 shrink-0 text-[#6F7D75] transition-transform ${isOpen ? "rotate-180" : ""}`}
                             aria-hidden
                           />
                         </button>
                         {isOpen ? (
-                          <div className="border-t border-[#F0EEF9] px-4 py-3">
-                            <p className="text-[13px] font-semibold text-[#55517F]">
+                          <div className="border-t border-[#EEF3F0] px-4 py-3">
+                            <p className="text-[13px] font-semibold text-[#5D6B63]">
                               Order {o.seq}, {formatShortDate(o.date_key)}
                             </p>
                             <ul className="mt-1.5 flex flex-col gap-1">
                               {o.items.map((l, k) => (
                                 <li key={k} className="flex items-start justify-between gap-3 text-[14px]">
-                                  <span className="min-w-0 text-[#0F0A2E]">
+                                  <span className="min-w-0 text-[#0F1A14]">
                                     {l.quantity}× {l.product_name}
                                   </span>
-                                  <span className="amount shrink-0 font-semibold text-[#0F0A2E]">
+                                  <span className="amount shrink-0 font-semibold text-[#0F1A14]">
                                     {naira(l.unit_selling_price * l.quantity)}
                                   </span>
                                 </li>
                               ))}
                             </ul>
-                            <p className="mt-2 text-[14px] text-[#55517F]">
+                            <p className="mt-2 text-[14px] text-[#5D6B63]">
                               {o.delivery_address.trim()
                                 ? `Delivery: ${o.delivery_address}`
                                 : "No delivery address"}

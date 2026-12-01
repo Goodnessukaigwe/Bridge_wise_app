@@ -79,7 +79,7 @@ export function BusinessForm({
       <div>
         <p className="label">Logo (optional)</p>
         <div className="mt-1 flex items-center gap-3">
-          <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#17104A]">
+          <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#0B4D35]">
             {logo.logo ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={logo.logo} alt="Your logo" className="max-h-full max-w-full object-contain" />
@@ -103,7 +103,7 @@ export function BusinessForm({
             <button
               type="button"
               onClick={() => setLogo({})}
-              className="min-h-11 px-2 text-[14px] font-bold text-[#55517F] underline"
+              className="min-h-11 px-2 text-[14px] font-bold text-[#5D6B63] underline"
             >
               Remove
             </button>
@@ -147,14 +147,14 @@ export function BusinessSheet({ onClose }: { onClose: () => void }) {
         >
           <div className="sheet-grab" />
           <div className="mb-1 flex items-center justify-between">
-            <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F0A2E]">
+            <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F1A14]">
               Your business details
             </h2>
-            <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className="icon-btn bg-[#F1F0F8] text-[#3B3670]">
+            <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className="icon-btn bg-[#EEF3F0] text-[#2F3D35]">
               <X className="size-5" aria-hidden />
             </button>
           </div>
-          <p className="mb-4 text-[15px] text-[#55517F]">
+          <p className="mb-4 text-[15px] text-[#5D6B63]">
             These appear at the top of the receipts you send.
           </p>
           <BusinessForm initial={initial} onSaved={onClose} />

@@ -130,7 +130,7 @@ export function RestockSheet({
         >
           <div className="sheet-grab" />
           <div className="mb-3 flex items-center justify-between">
-            <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F0A2E]">
+            <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F1A14]">
               Add new stock
             </h2>
             <button
@@ -138,7 +138,7 @@ export function RestockSheet({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="icon-btn bg-[#F1F0F8] text-[#3B3670]"
+              className="icon-btn bg-[#EEF3F0] text-[#2F3D35]"
             >
               <X className="size-5" aria-hidden />
             </button>
@@ -193,7 +193,7 @@ export function RestockSheet({
                 {batchCost && batchQty && Number(batchQty) > 0 ? (
                   <p className="hint">
                     Each one cost you{" "}
-                    <span className="font-semibold text-[#0F0A2E]">
+                    <span className="font-semibold text-[#0F1A14]">
                       ₦{(Number(batchCost) / Number(batchQty)).toFixed(2)}
                     </span>
                   </p>

@@ -2,7 +2,7 @@ import { formatPhoneDisplay } from "@/lib/whatsapp";
 import { formatShortDate, type CustomerSummary } from "@/lib/db/customerSearch";
 
 const TINTS = [
-  "bg-[#E6E3FA] text-[#17104A]",
+  "bg-[#E4F1EA] text-[#0B4D35]",
   "bg-[#FEF0C7] text-[#7A4300]",
   "bg-[#D3F5E5] text-[#065F46]",
   "bg-[#FFE6D2] text-[#9A3412]",
@@ -51,17 +51,17 @@ export function CustomerRow({
       <button
         type="button"
         onClick={() => onOpen(customer.customer_id)}
-        className="flex min-h-[64px] w-full items-center gap-3 px-4 py-2.5 text-left active:bg-[#F4F3FF]"
+        className="flex min-h-[64px] w-full items-center gap-3 px-4 py-2.5 text-left active:bg-[#F3F6F4]"
       >
         <Avatar name={customer.name} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[16px] font-bold text-[#0F0A2E]">
+          <span className="block truncate text-[16px] font-bold text-[#0F1A14]">
             {customer.name}
           </span>
-          <span className="amount block truncate text-[14px] text-[#55517F]">
+          <span className="amount block truncate text-[14px] text-[#5D6B63]">
             {customer.phone ? formatPhoneDisplay(customer.phone) : "No phone number yet"}
           </span>
-          <span className="block truncate text-[12.5px] text-[#6B6898]">
+          <span className="block truncate text-[12.5px] text-[#6F7D75]">
             {orders} order{orders !== 1 ? "s" : ""}
             {lastDate ? ` · Last order ${formatShortDate(lastDate)}` : ""}
           </span>

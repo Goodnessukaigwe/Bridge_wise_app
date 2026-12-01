@@ -61,7 +61,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         >
           <p
             role={toast.kind === "error" ? "alert" : "status"}
-            className={`anim-toast pointer-events-auto max-w-sm rounded-2xl border px-4 py-3 text-[15px] font-semibold shadow-[0_10px_30px_-10px_rgba(15,10,46,0.45)] ${
+            className={`anim-toast pointer-events-auto max-w-sm rounded-2xl border px-4 py-3 text-[15px] font-semibold shadow-[0_10px_30px_-10px_rgba(8,30,20,0.45)] ${
               toast.kind === "error"
                 ? "border-red-300 bg-red-50 text-red-950"
                 : "border-[#F7D58A] bg-[#FFF8E6] text-[#5C3A00]"

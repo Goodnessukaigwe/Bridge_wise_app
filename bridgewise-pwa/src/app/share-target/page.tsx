@@ -37,7 +37,7 @@ export default function ShareTargetPage() {
   }, [router]);
 
   return (
-    <p className="px-4 py-10 text-center text-[15px] font-medium text-[#55517F]">
+    <p className="px-4 py-10 text-center text-[15px] font-medium text-[#5D6B63]">
       Saving your chat…
     </p>
   );

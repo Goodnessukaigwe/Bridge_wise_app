@@ -1,14 +1,15 @@
 "use client";
 
-import { Inbox, Wallet, Warehouse } from "lucide-react";
+import { Boxes, House, Inbox, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-export type WorkspaceTab = "order" | "stock" | "statement";
+export type WorkspaceTab = "home" | "order" | "stock" | "statement";
 
 const TABS: { id: WorkspaceTab; label: string; icon: LucideIcon }[] = [
-  { id: "order", label: "Order Stream", icon: Inbox },
-  { id: "stock", label: "Stock Room", icon: Warehouse },
-  { id: "statement", label: "Pocket Statement", icon: Wallet },
+  { id: "home", label: "Home", icon: House },
+  { id: "order", label: "Orders", icon: Inbox },
+  { id: "stock", label: "Stock", icon: Boxes },
+  { id: "statement", label: "Money", icon: Wallet },
 ];
 
 export function BottomNav({
@@ -21,7 +22,7 @@ export function BottomNav({
   return (
     <nav
       aria-label="Workspace"
-      className="relative z-10 grid shrink-0 grid-cols-3 gap-1 border-t border-[#E6E3F5] bg-white/95 px-2 pb-1 pt-1.5 shadow-[0_-6px_18px_-10px_rgba(23,16,74,0.25)]"
+      className="relative z-10 grid shrink-0 grid-cols-4 border-t border-[#E3EAE6] bg-white px-2 pb-1 pt-1"
     >
       {TABS.map(({ id, label, icon: Icon }) => {
         const active = tab === id;
@@ -31,13 +32,17 @@ export function BottomNav({
             type="button"
             onClick={() => onTabChange(id)}
             aria-current={active ? "page" : undefined}
-            className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1.5 text-[11px] leading-tight transition-colors active:scale-95 ${
-              active
-                ? "bg-[#ECE9FB] font-bold text-[#17104A]"
-                : "font-semibold text-[#6B6898]"
+            className={`flex min-h-14 flex-col items-center justify-center gap-1 px-1 py-1 text-[11px] leading-tight transition-colors active:scale-95 ${
+              active ? "font-extrabold text-[#0B4D35]" : "font-bold text-[#93A098]"
             }`}
           >
-            <Icon className="size-6" strokeWidth={active ? 2.4 : 2} aria-hidden />
+            <span
+              className={`flex h-7 w-12 items-center justify-center rounded-[10px] transition-colors ${
+                active ? "bg-[#C8F169]" : ""
+              }`}
+            >
+              <Icon className="size-[22px]" strokeWidth={active ? 2.4 : 2} aria-hidden />
+            </span>
             {label}
           </button>
         );

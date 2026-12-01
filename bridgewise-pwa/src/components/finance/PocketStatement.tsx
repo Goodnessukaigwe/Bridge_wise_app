@@ -53,7 +53,7 @@ function SalesDrillDown({
 
   return (
     <div>
-      <p className="mb-4 text-[15px] font-medium text-[#55517F]">
+      <p className="mb-4 text-[15px] font-medium text-[#5D6B63]">
         {sales.length === 0
           ? "No sales yet today."
           : `${sales.length} order${sales.length !== 1 ? "s" : ""} sold · ${formatNaira(total)}`}
@@ -79,24 +79,24 @@ function SalesDrillDown({
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-[16px] font-bold text-[#0F0A2E]">
+                  <p className="text-[16px] font-bold text-[#0F1A14]">
                     {order?.customer_name || "Customer"}
                   </p>
                   {order?.items.map((item) => (
                     <p
                       key={`${entry.txn_id}-${item.product_id}`}
-                      className="text-[13px] text-[#55517F]"
+                      className="text-[13px] text-[#5D6B63]"
                     >
                       {item.quantity}× {item.product_name}
                     </p>
                   ))}
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="amount text-[17px] font-extrabold text-[#17104A]">
+                  <p className="amount text-[17px] font-extrabold text-[#0B4D35]">
                     {formatNaira(entry.gross_amount)}
                   </p>
                   {time ? (
-                    <p className="text-[12px] text-[#6B6898]">{time}</p>
+                    <p className="text-[12px] text-[#6F7D75]">{time}</p>
                   ) : null}
                 </div>
               </div>
@@ -157,11 +157,11 @@ function CapitalDrillDown({
 
   return (
     <div>
-      <p className="mb-1 text-[15px] font-medium text-[#55517F]">
+      <p className="mb-1 text-[15px] font-medium text-[#5D6B63]">
         This is the money you need to buy more stock. Set it aside before you
         spend anything.
       </p>
-      <p className="mb-4 text-[13px] text-[#6B6898]">
+      <p className="mb-4 text-[13px] text-[#6F7D75]">
         Products sold today
       </p>
       {byProduct.length === 0 ? (
@@ -179,12 +179,12 @@ function CapitalDrillDown({
                 className="card flex items-center justify-between px-4 py-3"
               >
                 <div>
-                  <p className="text-[16px] font-bold text-[#0F0A2E]">{p.name}</p>
-                  <p className="text-[13px] text-[#55517F]">
+                  <p className="text-[16px] font-bold text-[#0F1A14]">{p.name}</p>
+                  <p className="text-[13px] text-[#5D6B63]">
                     {p.qty} sold × {formatNaira(p.unitCost)} each
                   </p>
                 </div>
-                <p className="amount text-[16px] font-extrabold text-[#0F0A2E]">
+                <p className="amount text-[16px] font-extrabold text-[#0F1A14]">
                   {formatNaira(p.total)}
                 </p>
               </li>
@@ -220,20 +220,20 @@ function ProfitDrillDown({
   return (
     <div className="flex flex-col gap-2">
       <div className="card flex items-center justify-between px-4 py-3.5">
-        <p className="text-[15px] font-medium text-[#55517F]">Money from sales</p>
-        <p className="amount font-bold text-[#0F0A2E]">
+        <p className="text-[15px] font-medium text-[#5D6B63]">Money from sales</p>
+        <p className="amount font-bold text-[#0F1A14]">
           {formatNaira(sales)}
         </p>
       </div>
       <div className="card flex items-center justify-between px-4 py-3.5">
-        <p className="text-[15px] font-medium text-[#55517F]">Money for restocking</p>
+        <p className="text-[15px] font-medium text-[#5D6B63]">Money for restocking</p>
         <p className="amount font-bold text-[#B45309]">
           −{formatNaira(capital)}
         </p>
       </div>
       {expenses.length > 0 ? (
         <>
-          <p className="mt-2 text-[13px] font-bold text-[#55517F]">
+          <p className="mt-2 text-[13px] font-bold text-[#5D6B63]">
             Money you spent
           </p>
           {expenses.map((e) => (
@@ -242,14 +242,14 @@ function ProfitDrillDown({
               className="card flex items-center justify-between px-4 py-3.5"
             >
               <div>
-                <p className="text-[15px] font-semibold text-[#0F0A2E]">
+                <p className="text-[15px] font-semibold text-[#0F1A14]">
                   {e.category || "Spending"}
                 </p>
                 {e.note ? (
-                  <p className="text-[13px] text-[#55517F]">{e.note}</p>
+                  <p className="text-[13px] text-[#5D6B63]">{e.note}</p>
                 ) : null}
               </div>
-              <p className="amount font-bold text-[#55517F]">
+              <p className="amount font-bold text-[#5D6B63]">
                 −{formatNaira(e.gross_amount)}
               </p>
             </div>
@@ -275,16 +275,6 @@ function ProfitDrillDown({
   );
 }
 
-type Bucket = {
-  key: DrillView;
-  label: string;
-  subtitle: string | null;
-  subtitleClass: string | null;
-  value: number;
-  Icon: LucideIcon;
-  tone: "hero" | "amber" | "green";
-};
-
 const DRILL_TITLES: Record<NonNullable<DrillView>, string> = {
   sales: "Money from sales today",
   capital: "Money for restocking",
@@ -302,7 +292,7 @@ export function PocketStatement() {
     return (
       <section className="flex min-h-full flex-col items-center justify-center px-6 py-10 text-center">
         <h1 className="page-title">Pocket Statement</h1>
-        <p className="mt-3 text-[15px] text-[#55517F]">Loading your money…</p>
+        <p className="mt-3 text-[15px] text-[#5D6B63]">Loading your money…</p>
       </section>
     );
   }
@@ -314,127 +304,103 @@ export function PocketStatement() {
   const emptyDay =
     sales === 0 && capital === 0 && profit === 0 && expenses === 0;
 
-  const buckets: Bucket[] = [
-    {
-      key: "sales",
-      label: "Money from sales",
-      subtitle: null,
-      subtitleClass: null,
-      value: sales,
-      Icon: Wallet,
-      tone: "hero",
-    },
+  const split = sales > 0 ? Math.min(100, Math.max(0, (capital / sales) * 100)) : 0;
+  const rows: {
+    key: DrillView;
+    label: string;
+    sub: string;
+    value: number;
+    Icon: LucideIcon;
+    bar: string;
+    text: string;
+  }[] = [
     {
       key: "capital",
-      label: "Money for restocking",
-      subtitle: "Do not spend",
-      subtitleClass: "text-[#9A5B00]",
+      label: "Put back for restock",
+      sub: "Do not spend",
       value: capital,
       Icon: Lock,
-      tone: "amber",
+      bar: "bg-[#E8B04A]",
+      text: "text-[#0F1A14]",
     },
     {
       key: "profit",
       label: "Your profit",
-      subtitle: "Yours to keep",
-      subtitleClass: "text-[#047857]",
+      sub: "Yours to keep",
       value: profit,
       Icon: PiggyBank,
-      tone: "green",
+      bar: "bg-[#0B4D35]",
+      text: profit < 0 ? "text-red-600" : "text-[#11674A]",
     },
   ];
 
-  const TONES = {
-    hero: {
-      card: "bg-gradient-to-br from-[#2A1F7A] to-[#17104A] text-white border-transparent",
-      icon: "bg-white/15 text-white",
-      label: "text-white/85",
-      amount: "text-white",
-      chev: "text-white/70",
-    },
-    amber: {
-      card: "bg-gradient-to-br from-[#FFF8E6] to-[#FFEFC4] border-[#F7DA95]",
-      icon: "bg-[#F59E0B]/25 text-[#9A5B00]",
-      label: "text-[#6B4300]",
-      amount: "text-[#0F0A2E]",
-      chev: "text-[#9A5B00]",
-    },
-    green: {
-      card: "bg-gradient-to-br from-[#ECFDF5] to-[#D3F5E5] border-[#A7E8C9]",
-      icon: "bg-[#10B981]/20 text-[#047857]",
-      label: "text-[#065F46]",
-      amount: "text-[#0F0A2E]",
-      chev: "text-[#047857]",
-    },
-  } as const;
-
   return (
-    <section className="flex min-h-full flex-col px-4 pb-28 pt-5">
-      <h1 className="page-title">Pocket Statement</h1>
-      <p className="page-sub mt-0.5">
-        {formatHumanDate(today)}
-      </p>
-      <p className="mt-1 text-[14px] font-medium text-[#55517F]">
-        {emptyDay
-          ? "No sales marked yet today."
-          : sales === 0 && expenses > 0
-            ? "What you spent today."
-            : "Your sales today."}
-      </p>
-      <ul className="mt-4 flex flex-col gap-3">
-        {buckets.map(
-          ({ key, label, subtitle, subtitleClass, value, Icon, tone }, i) => {
-            const t = TONES[tone];
-            return (
-              <li
-                key={label}
-                className="anim-card"
-                style={{ ["--i" as string]: i }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setActiveView(key)}
-                  className={`flex min-h-[88px] w-full items-center gap-3.5 rounded-[22px] border p-4 text-left shadow-[0_10px_24px_-14px_rgba(23,16,74,0.5)] transition-transform active:scale-[0.985] ${t.card}`}
-                >
-                  <span
-                    className={`flex size-12 shrink-0 items-center justify-center rounded-2xl ${t.icon}`}
-                  >
-                    <Icon className="size-6" strokeWidth={2} aria-hidden />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className={`block text-[14px] font-bold ${t.label}`}>
-                      {label}
-                    </span>
-                    {subtitle ? (
-                      <span
-                        className={`block text-[12px] font-extrabold ${subtitleClass}`}
-                      >
-                        {subtitle}
-                      </span>
-                    ) : null}
-                    <span
-                      className={`mt-0.5 block text-[30px] font-extrabold leading-tight ${t.amount}`}
-                    >
-                      {value < 0 ? "−" : ""}
-                      <CountUp
-                        value={Math.abs(value)}
-                        format={formatNaira}
-                      />
-                    </span>
-                  </span>
-                  <ChevronRight
-                    className={`size-6 shrink-0 ${t.chev}`}
-                    aria-hidden
-                  />
-                </button>
-              </li>
-            );
-          },
-        )}
-      </ul>
+    <section className="flex min-h-full flex-col gap-3 px-4 pb-8 pt-2">
+      <div>
+        <h1 className="page-title">Money</h1>
+        <p className="page-sub">{formatHumanDate(today)}</p>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setActiveView("sales")}
+        className="anim-card rounded-[22px] bg-[#0B4D35] p-4 text-left text-white active:scale-[0.99]"
+      >
+        <span className="flex items-center justify-between text-[13px] font-semibold text-white/75">
+          <span className="flex items-center gap-1.5">
+            <Wallet className="size-4" aria-hidden />
+            Money from sales today
+          </span>
+          <ChevronRight className="size-5 text-white/60" aria-hidden />
+        </span>
+        <span className="amount mt-1 block text-[34px] font-extrabold leading-tight tracking-tight">
+          <CountUp value={sales} format={formatNaira} />
+        </span>
+        <span className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-white/15">
+          {sales > 0 ? (
+            <>
+              <span className="h-full rounded-full bg-[#E8B04A]" style={{ width: `${split}%` }} />
+              <span className="h-full flex-1 rounded-full bg-[#C8F169]" />
+            </>
+          ) : null}
+        </span>
+        <span className="mt-1.5 block text-[12.5px] font-medium text-white/75">
+          {emptyDay
+            ? "No sales marked yet today."
+            : sales === 0 && expenses > 0
+              ? "No sales yet. Only spending today."
+              : "Split below into restock money and profit."}
+        </span>
+      </button>
+
+      <div className="card anim-card p-2" style={{ ["--i" as string]: 1 }}>
+        <p className="px-2 pb-1 pt-2 text-[14px] font-extrabold text-[#0F1A14]">Where it goes</p>
+        {rows.map(({ key, label, sub, value, Icon, bar, text }) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => setActiveView(key)}
+            className="flex w-full items-center gap-3 rounded-2xl px-2 py-2.5 text-left active:bg-[#F3F6F4]"
+          >
+            <span aria-hidden className={`h-10 w-2 shrink-0 rounded-full ${bar}`} />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 text-[14.5px] font-bold text-[#0F1A14]">
+                <Icon className="size-4 text-[#5D6B63]" aria-hidden />
+                {label}
+              </span>
+              <span className="block text-[12.5px] text-[#5D6B63]">{sub}</span>
+            </span>
+            <span className={`amount text-[17px] font-extrabold ${text}`}>
+              {value < 0 ? "−" : ""}
+              {formatNaira(Math.abs(value))}
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-[#93A098]" aria-hidden />
+          </button>
+        ))}
+      </div>
       {expenses > 0 ? (
-        <p className="mt-3 text-center text-[14px] font-medium text-[#55517F]">
-          After {formatNaira(expenses)} you spent
+        <p className="text-center text-[13.5px] font-medium text-[#5D6B63]">
+          Profit is after {formatNaira(expenses)} you spent today
         </p>
       ) : null}
 
@@ -455,12 +421,12 @@ export function PocketStatement() {
             <button
               type="button"
               onClick={() => setActiveView(null)}
-              className="icon-btn bg-white text-[#17104A] shadow-sm"
-              aria-label="Back to Pocket Statement"
+              className="icon-btn bg-white text-[#0B4D35] shadow-sm"
+              aria-label="Back to Money"
             >
               <ArrowLeft className="size-5" />
             </button>
-            <h2 className="text-[20px] font-extrabold tracking-tight text-[#0F0A2E]">
+            <h2 className="text-[20px] font-extrabold tracking-tight text-[#0F1A14]">
               {activeView ? DRILL_TITLES[activeView] : ""}
             </h2>
           </div>

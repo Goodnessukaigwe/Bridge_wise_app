@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Plus, RotateCcw, Share2, X } from "lucide-react";
+import { Check, Plus, Share2, X } from "lucide-react";
 import { EmptyState, InboxArt } from "@/components/ui/Illustrations";
 import {
   useEffect,
@@ -344,7 +344,7 @@ function NewInquirySheet({
         >
           <div className="sheet-grab" />
           <div className="mb-2 flex items-center justify-between">
-            <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F0A2E]">
+            <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F1A14]">
               New order
             </h2>
             <button
@@ -352,17 +352,17 @@ function NewInquirySheet({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="icon-btn bg-[#F1F0F8] text-[#3B3670]"
+              className="icon-btn bg-[#EEF3F0] text-[#2F3D35]"
             >
               <X className="size-5" aria-hidden />
             </button>
           </div>
-          <p className="mb-4 text-[15px] leading-relaxed text-[#55517F]">
+          <p className="mb-4 text-[15px] leading-relaxed text-[#5D6B63]">
             This saves the order as <b>Not paid yet</b>. Your stock and money
             stay the same until you tap <b>Mark as sold</b>.
           </p>
           {skus.length === 0 ? (
-            <p className="text-[15px] text-[#55517F]">
+            <p className="text-[15px] text-[#5D6B63]">
               Add a product in Stock Room first, then you can save an order.
             </p>
           ) : (
@@ -554,39 +554,51 @@ function OrderDetailSheet({
         >
           {/* Sheet header */}
           <div className="sheet-grab" />
-          <div className="mb-3 flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2
-                id={titleId}
-                className="truncate text-[20px] font-extrabold tracking-tight text-[#0F0A2E]"
-              >
-                {order.customer_name}
-              </h2>
-              <p className="text-[13px] font-medium text-[#55517F]">
-                {orderLabel(order)}
-                {linked?.phone ? ` · ${formatPhoneDisplay(linked.phone)}` : ""}
-              </p>
-            </div>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[13px] font-bold text-[#5D6B63]">{orderLabel(order)}</p>
             <button
               ref={closeRef}
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="icon-btn shrink-0 bg-[#F1F0F8] text-[#3B3670]"
+              className="icon-btn shrink-0 bg-[#EEF3F0] text-[#2F3D35]"
             >
               <X className="size-5" aria-hidden />
             </button>
           </div>
 
+          {/* Receipt-style summary */}
+          <div className="flex flex-col items-center gap-1 pb-4 pt-1 text-center">
+            <span
+              aria-hidden
+              className={`flex size-14 items-center justify-center rounded-[18px] text-[22px] font-extrabold ${
+                pending ? "bg-[#FFF1D9] text-[#B9770E]" : "bg-[#E4F1EA] text-[#0B4D35]"
+              }`}
+            >
+              {order.customer_name.trim().charAt(0).toUpperCase() || "?"}
+            </span>
+            <h2 id={titleId} className="mt-1 max-w-full truncate text-[17px] font-extrabold text-[#0F1A14]">
+              {order.customer_name}
+            </h2>
+            {!unparsed ? (
+              <p className="amount text-[34px] font-extrabold leading-tight tracking-tight text-[#0F1A14]">
+                {formatNaira(gross)}
+              </p>
+            ) : null}
+            <span className={`pill ${pending ? "pill-amber" : confirmed ? "pill-green" : "pill-grey"}`}>
+              {pending ? "Not paid yet" : confirmed ? "Sold" : "Returned"}
+            </span>
+          </div>
+
           {/* Tab switcher */}
-          <div className="mb-4 flex gap-1 rounded-2xl bg-[#F1F0F8] p-1">
+          <div className="mb-4 flex gap-1 rounded-2xl bg-[#EEF3F0] p-1">
             <button
               type="button"
               onClick={() => setActiveTab("details")}
-              className={`min-h-11 flex-1 rounded-xl py-2 text-[15px] font-bold transition-colors ${
+              className={`min-h-10 flex-1 rounded-xl py-2 text-[14px] font-bold transition-colors ${
                 activeTab === "details"
-                  ? "bg-white text-[#17104A] shadow-sm"
-                  : "text-[#55517F]"
+                  ? "bg-white text-[#0B4D35] shadow-sm"
+                  : "text-[#5D6B63]"
               }`}
             >
               Details
@@ -594,10 +606,10 @@ function OrderDetailSheet({
             <button
               type="button"
               onClick={() => setActiveTab("history")}
-              className={`min-h-11 flex-1 rounded-xl py-2 text-[15px] font-bold transition-colors ${
+              className={`min-h-10 flex-1 rounded-xl py-2 text-[14px] font-bold transition-colors ${
                 activeTab === "history"
-                  ? "bg-white text-[#17104A] shadow-sm"
-                  : "text-[#55517F]"
+                  ? "bg-white text-[#0B4D35] shadow-sm"
+                  : "text-[#5D6B63]"
               }`}
             >
               Past orders{history.length > 0 ? ` (${history.length})` : ""}
@@ -607,18 +619,10 @@ function OrderDetailSheet({
           {/* Details tab */}
           {activeTab === "details" && (
             <div>
-              <span
-                className={`pill ${
-                  pending ? "pill-amber" : "pill-green"
-                }`}
-              >
-                {pending ? "Not paid yet" : "Sold"}
-              </span>
-
               {unparsed ? (
                 <>
                   {rawSnippet ? (
-                    <p className="mt-3 line-clamp-4 whitespace-pre-wrap rounded-2xl bg-[#F4F3FF] p-3 text-[15px] text-[#0F0A2E]">
+                    <p className="line-clamp-4 whitespace-pre-wrap rounded-2xl bg-[#F3F6F4] p-3 text-[15px] text-[#0F1A14]">
                       {rawSnippet}
                     </p>
                   ) : null}
@@ -628,35 +632,37 @@ function OrderDetailSheet({
                   </p>
                 </>
               ) : (
-                <>
-                  <p className="mt-3 text-[17px] font-bold text-[#0F0A2E]">
-                    {formatLines(order.items)}
-                  </p>
-                  <p className="amount mt-0.5 text-[24px] font-extrabold text-[#17104A]">
-                    {formatNaira(gross)}
-                  </p>
-                  {rawSnippet ? (
-                    <p className="mt-2 line-clamp-3 whitespace-pre-wrap rounded-2xl bg-[#F4F3FF] p-3 text-[14px] text-[#3B3670]">
-                      {rawSnippet}
-                    </p>
-                  ) : snippet ? (
-                    <p className="mt-2 line-clamp-2 text-[15px] text-[#3B3670]">
-                      {snippet}
-                    </p>
-                  ) : (
-                    <p className="mt-2 text-[14px] text-[#6B6898]">
-                      No delivery address yet
-                    </p>
-                  )}
-                </>
+                <dl className="rounded-2xl border border-[#E3EAE6] px-4 text-[14px]">
+                  <div className="flex justify-between gap-3 border-b border-dashed border-[#E3EAE6] py-2.5">
+                    <dt className="text-[#5D6B63]">Item</dt>
+                    <dd className="text-right font-bold text-[#0F1A14]">{formatLines(order.items)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-b border-dashed border-[#E3EAE6] py-2.5">
+                    <dt className="shrink-0 text-[#5D6B63]">Deliver to</dt>
+                    <dd className="min-w-0 truncate text-right font-bold text-[#0F1A14]">
+                      {snippet || <span className="font-medium text-[#93A098]">No address yet</span>}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-b border-dashed border-[#E3EAE6] py-2.5">
+                    <dt className="text-[#5D6B63]">Came in</dt>
+                    <dd className="text-right font-bold text-[#0F1A14]">
+                      {captureLabel(order.capture_method)} · {formatDateKey(order.date_key)}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3 py-2.5">
+                    <dt className="text-[#5D6B63]">Customer is</dt>
+                    <dd className="text-right font-bold text-[#0F1A14]">{intentLabel(order)}</dd>
+                  </div>
+                </dl>
               )}
-
-              <p className="mt-2 text-[13px] font-semibold text-[#55517F]">
-                {intentLabel(order)} · {captureLabel(order.capture_method)}
-              </p>
+              {!unparsed && rawSnippet ? (
+                <p className="mt-2 line-clamp-3 whitespace-pre-wrap rounded-2xl bg-[#F3F6F4] p-3 text-[13.5px] italic text-[#2F3D35]">
+                  “{rawSnippet}”
+                </p>
+              ) : null}
 
               {!walkIn || linked ? (
-                <div className="mt-3 rounded-2xl bg-[#F4F3FF] px-3 py-3">
+                <div className="mt-3 rounded-2xl bg-[#F3F6F4] px-3 py-3">
                   <PhoneField
                     value={phoneDraft}
                     onChange={(v) => {
@@ -676,7 +682,7 @@ function OrderDetailSheet({
                     </button>
                   ) : null}
                   {phoneNote ? (
-                    <p className="mt-1 text-[13px] font-semibold text-[#55517F]" role="status">
+                    <p className="mt-1 text-[13px] font-semibold text-[#5D6B63]" role="status">
                       {phoneNote}
                     </p>
                   ) : null}
@@ -703,8 +709,8 @@ function OrderDetailSheet({
               )}
 
               {needsRestock ? (
-                <p className="mt-2 text-[14px] font-semibold text-red-800" role="status">
-                  Not enough in stock. Add new stock first.
+                <p className="mt-2 rounded-2xl bg-[#FDECEC] px-3 py-2.5 text-[14px] font-semibold text-[#9A2B2B]" role="status">
+                  Not enough in stock. Add new stock before you mark this as sold.
                 </p>
               ) : null}
 
@@ -767,26 +773,26 @@ function OrderDetailSheet({
           {activeTab === "history" && (
             <div>
               {linked?.phone ? (
-                <p className="amount mb-2 text-[14px] font-semibold text-[#55517F]">
+                <p className="amount mb-2 text-[14px] font-semibold text-[#5D6B63]">
                   {order.customer_name} · {formatPhoneDisplay(linked.phone)}
                 </p>
               ) : null}
               {history.length === 0 ? (
                 <div className="py-10 text-center">
-                  <p className="text-[15px] text-[#55517F]">
+                  <p className="text-[15px] text-[#5D6B63]">
                     No earlier orders from this customer yet
                   </p>
                 </div>
               ) : (
-                <ul className="divide-y divide-[#ECEAF7]">
+                <ul className="divide-y divide-[#E9F0EC]">
                   {history.map((h) => (
                     <li key={h.order_id} className="py-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-[13px] font-semibold text-[#55517F]">
+                          <p className="text-[13px] font-semibold text-[#5D6B63]">
                             {formatDateKey(h.date_key)}
                           </p>
-                          <p className="mt-0.5 truncate text-[15px] font-semibold text-[#0F0A2E]">
+                          <p className="mt-0.5 truncate text-[15px] font-semibold text-[#0F1A14]">
                             {formatLines(h.items)}
                           </p>
                         </div>
@@ -891,14 +897,21 @@ function DevShortcuts({
   );
 }
 
+type OrderFilter = "all" | "pending" | "sold";
+
 export function OrderStream({
   onOpenCustomer,
   newOrderFor,
   onNewOrderConsumed,
+  openOrder,
+  onOpenOrderConsumed,
 }: {
   onOpenCustomer: (customerId: string) => void;
   newOrderFor?: NewOrderPrefill | null;
   onNewOrderConsumed?: () => void;
+  /** Open one order's sheet, e.g. when tapped on Home. */
+  openOrder?: { id: string; token: number } | null;
+  onOpenOrderConsumed?: () => void;
 }) {
   const orders = useOrders();
   const skus = useSkus();
@@ -913,6 +926,14 @@ export function OrderStream({
   const [deleting, setDeleting] = useState(false);
   const [soldName, setSoldName] = useState<string | null>(null);
   const [receiptOrderId, setReceiptOrderId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<OrderFilter>("all");
+  const [selecting, setSelecting] = useState(false);
+
+  useEffect(() => {
+    if (!openOrder) return;
+    setSelectedOrderId(openOrder.id);
+    onOpenOrderConsumed?.();
+  }, [openOrder, onOpenOrderConsumed]);
 
   useEffect(() => {
     if (soldName === null) return;
@@ -1057,7 +1078,7 @@ export function OrderStream({
     return (
       <section className="flex min-h-full flex-col items-center justify-center px-6 py-10 text-center">
         <h1 className="page-title">Order Stream</h1>
-        <p className="mt-3 text-[15px] text-[#55517F]">Loading your orders…</p>
+        <p className="mt-3 text-[15px] text-[#5D6B63]">Loading your orders…</p>
       </section>
     );
   }
@@ -1073,16 +1094,44 @@ export function OrderStream({
     (o) => o.status === "PENDING_INQUIRY" && !o.ledger_committed,
   ).length;
 
+  const soldCount = visible.filter(
+    (o) => o.status === "CONFIRMED_SALE" && o.ledger_committed,
+  ).length;
+  const shown = visible.filter((o) => {
+    const p = o.status === "PENDING_INQUIRY" && !o.ledger_committed;
+    return filter === "all" ? true : filter === "pending" ? p : !p;
+  });
+  const chips: { id: OrderFilter; label: string; n: number }[] = [
+    { id: "all", label: "All", n: visible.length },
+    { id: "pending", label: "Not paid", n: waiting },
+    { id: "sold", label: "Sold", n: soldCount },
+  ];
+
   return (
-    <section className="flex min-h-full flex-col px-4 pb-28 pt-5">
-      <h1 className="page-title">Order Stream</h1>
-      <p className="page-sub mt-0.5">
-        {visible.length === 0
-          ? "Your customers’ orders show up here"
-          : waiting > 0
-            ? `${waiting} order${waiting !== 1 ? "s" : ""} not paid yet`
-            : "All your orders are sold"}
-      </p>
+    <section className="flex min-h-full flex-col gap-3 px-4 pb-8 pt-2">
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <h1 className="page-title">Orders</h1>
+          <p className="page-sub">
+            {visible.length === 0
+              ? "Your customers’ orders show up here"
+              : waiting > 0
+                ? `${waiting} not paid yet`
+                : "All your orders are sold"}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setPrefill(null);
+            setSheetOpen(true);
+          }}
+          className="btn btn-success !min-h-10 !rounded-xl !px-3.5 text-[14px]"
+        >
+          <Plus className="size-4" strokeWidth={2.6} aria-hidden />
+          New order
+        </button>
+      </div>
       <CustomerSearch
         onOpenCustomer={onOpenCustomer}
         onAddNew={(who) => {
@@ -1090,71 +1139,67 @@ export function OrderStream({
           setSheetOpen(true);
         }}
       />
-      <button
-        type="button"
-        onClick={() => {
-          setPrefill(null);
-          setSheetOpen(true);
-        }}
-        className="btn btn-primary mt-3 min-h-[54px] w-full"
-      >
-        <Plus className="size-5" strokeWidth={2.5} aria-hidden />
-        New order
-      </button>
 
       {visible.length === 0 ? (
         <EmptyState
           art={<InboxArt className="w-full" />}
           title="No orders yet"
-          body="Share a WhatsApp chat into OnRecord, or tap the amber + button to add one."
+          body="Share a WhatsApp chat into OnRecord, or tap New order to add one."
         />
       ) : (
-        <div className="card mt-5 overflow-hidden">
-          <table className="w-full table-fixed border-collapse text-sm">
-            <colgroup>
-              <col className="w-[12%]" />
-              <col className="w-[34%]" />
-              <col className="w-[26%]" />
-              <col className="w-[28%]" />
-            </colgroup>
-            <thead>
-              <tr className="border-b border-[#ECEAF7] bg-[#F7F6FE]">
-                <th scope="col" className="p-0 text-center">
-                  <label className="flex min-h-11 cursor-pointer items-center justify-center">
-                    <input
-                      type="checkbox"
-                      aria-label="Select all orders"
-                      checked={allChecked}
-                      ref={(el) => {
-                        if (el) el.indeterminate = someChecked && !allChecked;
-                      }}
-                      onChange={toggleAll}
-                      className="size-5 accent-[#17104A]"
-                    />
-                  </label>
-                </th>
-                <th
-                  scope="col"
-                  className="px-2 py-2 text-left text-[12px] font-bold text-[#55517F]"
+        <>
+          <div className="flex items-center gap-2">
+            <div className="-ml-4 flex flex-1 gap-2 overflow-x-auto pl-4">
+              {chips.map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setFilter(chip.id)}
+                  aria-pressed={filter === chip.id}
+                  className={`shrink-0 rounded-full border px-3.5 py-1.5 text-[13px] font-bold ${
+                    filter === chip.id
+                      ? "border-[#0B4D35] bg-[#0B4D35] text-white"
+                      : "border-[#E3EAE6] bg-white text-[#5D6B63]"
+                  }`}
                 >
-                  Customer
-                </th>
-                <th
-                  scope="col"
-                  className="px-2 py-2 text-left text-[12px] font-bold text-[#55517F]"
-                >
-                  What they want
-                </th>
-                <th
-                  scope="col"
-                  className="px-2 py-2 text-center text-[12px] font-bold text-[#55517F]"
-                >
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F0EEF9]">
-              {visible.map((order, index) => {
+                  {chip.label} <span className="amount">{chip.n}</span>
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (selecting) setCheckedIds(new Set());
+                setSelecting(!selecting);
+                setDeleteError(null);
+              }}
+              className="shrink-0 px-1 text-[13px] font-bold text-[#11674A]"
+            >
+              {selecting ? "Done" : "Select"}
+            </button>
+          </div>
+          {selecting ? (
+            <label className="flex min-h-9 items-center gap-2 px-1 text-[13px] font-bold text-[#2F3D35]">
+              <input
+                type="checkbox"
+                aria-label="Select all orders"
+                checked={allChecked}
+                ref={(el) => {
+                  if (el) el.indeterminate = someChecked && !allChecked;
+                }}
+                onChange={toggleAll}
+                className="size-5 accent-[#0B4D35]"
+              />
+              Select all
+            </label>
+          ) : null}
+          {shown.length === 0 ? (
+            <p className="card px-4 py-6 text-center text-[14px] text-[#5D6B63]">
+              {filter === "pending" ? "Nobody owes you right now." : "No sold orders yet."}
+            </p>
+          ) : (
+            <ul className="card divide-y divide-[#EEF3F0] px-4">
+              {shown.map((order, index) => {
                 const isPending =
                   order.status === "PENDING_INQUIRY" && !order.ledger_committed;
                 const isConfirmed =
@@ -1166,126 +1211,124 @@ export function OrderStream({
                 const itemSummary = unparsed
                   ? "Needs a product"
                   : formatLines(order.items);
-
                 const isChecked = checkedIds.has(order.order_id);
+                const phone = phoneOf(order);
 
                 return (
-                  <tr
+                  <li
                     key={order.order_id}
-                    onClick={() => setSelectedOrderId(order.order_id)}
                     style={{ ["--i" as string]: Math.min(index, 8) }}
-                    className={`anim-card cursor-pointer transition-colors ${
-                      isChecked
-                        ? "bg-[#EEF0FF]"
-                        : isPending
-                          ? "bg-white active:bg-[#FFF8E6]"
-                          : "bg-[#F3FCF8] active:bg-[#E4F8EE]"
-                    }`}
+                    className={`anim-card -mx-4 px-4 py-3 ${isChecked ? "bg-[#EEF3F0]" : ""}`}
                   >
-                    <td
-                      className="p-0 text-center"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <label className="flex min-h-16 cursor-pointer items-center justify-center">
+                    <div className="flex items-center gap-3">
+                      {selecting ? (
                         <input
                           type="checkbox"
                           aria-label={`Select order for ${order.customer_name}`}
                           checked={isChecked}
                           onChange={() => toggleCheck(order.order_id)}
-                          className="size-5 accent-[#17104A]"
+                          className="size-5 shrink-0 accent-[#0B4D35]"
                         />
-                      </label>
-                    </td>
-                    <td className="max-w-0 overflow-hidden px-2 py-3">
-                      <p className="truncate text-[15px] font-bold text-[#0F0A2E]">
-                        {order.customer_name}
-                      </p>
-                      {phoneOf(order) ? (
-                        <p className="amount truncate text-[12px] text-[#55517F]">
-                          {formatPhoneDisplay(phoneOf(order))}
-                        </p>
                       ) : null}
-                      <span
-                        className={`pill mt-1 !px-2 !text-[11.5px] ${
-                          isPending ? "pill-amber" : "pill-green"
-                        }`}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          selecting
+                            ? toggleCheck(order.order_id)
+                            : setSelectedOrderId(order.order_id)
+                        }
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
                       >
-                        {isPending ? "Not paid yet" : "Sold"}
-                      </span>
-                    </td>
-                    <td className="max-w-0 overflow-hidden px-2 py-3">
-                      <p className="truncate text-[14px] text-[#3B3670]">
-                        {itemSummary}
-                      </p>
-                      <p className="amount text-[15px] font-extrabold text-[#17104A]">
-                        {gross > 0 ? formatNaira(gross) : "—"}
-                      </p>
-                    </td>
-                    <td
-                      className="px-1 py-2"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div className="flex items-center justify-center gap-1">
-                        {isPending ? (
-                          <>
-                            <button
-                              type="button"
-                              disabled={
-                                busy ||
-                                order.ledger_committed ||
-                                unparsed ||
-                                needsRestock
-                              }
-                              onClick={() => onConfirm(order.order_id)}
-                              aria-label={`Mark as sold for ${order.customer_name}`}
-                              className="icon-btn bg-[#0B9467] text-white shadow-[0_4px_10px_-4px_rgba(11,148,103,0.7)]"
-                            >
-                              <Check
-                                className="size-5"
-                                strokeWidth={3}
-                                aria-hidden
-                              />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => onCancel(order.order_id)}
-                              aria-label={`Cancel order for ${order.customer_name}`}
-                              className="icon-btn border border-[#DAD7EE] bg-white text-[#55517F]"
-                            >
-                              <X className="size-5" aria-hidden />
-                            </button>
-                          </>
-                        ) : null}
-                        {isConfirmed ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => setReceiptOrderId(order.order_id)}
-                            aria-label={`Send receipt to ${order.customer_name}`}
-                            className="icon-btn bg-[#17104A] text-white"
+                        <span
+                          aria-hidden
+                          className={`flex size-11 shrink-0 items-center justify-center rounded-[14px] text-[16px] font-extrabold ${
+                            isPending
+                              ? "bg-[#FFF1D9] text-[#B9770E]"
+                              : isConfirmed
+                                ? "bg-[#E4F1EA] text-[#0B4D35]"
+                                : "bg-[#EEF3F0] text-[#5D6B63]"
+                          }`}
+                        >
+                          {order.customer_name.trim().charAt(0).toUpperCase() || "?"}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[15px] font-bold text-[#0F1A14]">
+                            {order.customer_name}
+                          </span>
+                          <span className="block truncate text-[12.5px] text-[#5D6B63]">
+                            {itemSummary}
+                            {phone ? ` · ${formatPhoneDisplay(phone)}` : ` · ${formatDateKey(order.date_key)}`}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span
+                            className={`amount block text-[15px] font-extrabold ${
+                              isPending ? "text-[#B9770E]" : isConfirmed ? "text-[#11674A]" : "text-[#5D6B63]"
+                            }`}
                           >
-                            <Share2 className="size-5" aria-hidden />
-                          </button>
-                        ) : null}
-                        {!isPending && !isConfirmed ? (
-                          <button
-                            type="button"
-                            onClick={() => setSelectedOrderId(order.order_id)}
-                            aria-label={`View order for ${order.customer_name}`}
-                            className="icon-btn border border-[#DAD7EE] bg-white text-[#55517F]"
+                            {gross > 0 ? `${isConfirmed ? "+" : ""}${formatNaira(gross)}` : "—"}
+                          </span>
+                          <span
+                            className={`pill mt-0.5 !px-1.5 !py-0.5 !text-[10.5px] ${
+                              isPending ? "pill-amber" : isConfirmed ? "pill-green" : "pill-grey"
+                            }`}
                           >
-                            <RotateCcw className="size-5" aria-hidden />
-                          </button>
-                        ) : null}
+                            {isPending ? "Not paid" : isConfirmed ? "Sold" : "Returned"}
+                          </span>
+                        </span>
+                      </button>
+                      {!selecting && isConfirmed ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setReceiptOrderId(order.order_id)}
+                          aria-label={`Send receipt to ${order.customer_name}`}
+                          className="icon-btn !size-10 shrink-0 rounded-xl border border-[#E3EAE6] bg-white text-[#0B4D35]"
+                        >
+                          <Share2 className="size-4" aria-hidden />
+                        </button>
+                      ) : null}
+                    </div>
+                    {!selecting && isPending ? (
+                      <div className="mt-2.5 flex gap-2">
+                        <button
+                          type="button"
+                          disabled={
+                            busy ||
+                            order.ledger_committed ||
+                            unparsed ||
+                            needsRestock
+                          }
+                          onClick={() => onConfirm(order.order_id)}
+                          aria-label={`Mark as sold for ${order.customer_name}`}
+                          className="btn btn-success !min-h-10 flex-1 !rounded-xl text-[14px]"
+                        >
+                          <Check className="size-4" strokeWidth={3} aria-hidden />
+                          Sold
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => onCancel(order.order_id)}
+                          aria-label={`Cancel order for ${order.customer_name}`}
+                          className="btn btn-quiet !min-h-10 !rounded-xl !px-4 text-[14px]"
+                        >
+                          <X className="size-4" aria-hidden />
+                          Cancel
+                        </button>
                       </div>
-                    </td>
-                  </tr>
+                    ) : null}
+                    {!selecting && isPending && (needsRestock || errors[order.order_id]) ? (
+                      <p className="mt-1.5 text-[12.5px] font-semibold text-[#B91C1C]" role="status">
+                        {errors[order.order_id] ?? "Not enough in stock. Add new stock first."}
+                      </p>
+                    ) : null}
+                  </li>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
+            </ul>
+          )}
+        </>
       )}
 
       {isDev ? (
@@ -1336,7 +1379,7 @@ export function OrderStream({
 
       {soldName !== null ? (
         <div
-          className="pointer-events-none absolute inset-0 z-[70] flex flex-col items-center justify-center bg-[#0F0A2E]/35"
+          className="pointer-events-none absolute inset-0 z-[70] flex flex-col items-center justify-center bg-[#0F1A14]/35"
           role="status"
           aria-live="polite"
         >
@@ -1353,9 +1396,9 @@ export function OrderStream({
       ) : null}
 
       {checkedIds.size > 0 ? (
-        <div className="anim-toast absolute inset-x-0 bottom-[67px] z-20 border-t border-[#E6E3F5] bg-white px-4 shadow-[0_-8px_20px_-10px_rgba(23,16,74,0.3)]">
+        <div className="anim-toast absolute inset-x-0 bottom-[61px] z-20 border-t border-[#E3EAE6] bg-white px-4 shadow-[0_-8px_20px_-10px_rgba(11,77,53,0.3)]">
           <div className="flex min-h-16 items-center justify-between gap-3">
-            <p className="text-[15px] font-bold text-[#0F0A2E]">
+            <p className="text-[15px] font-bold text-[#0F1A14]">
               {checkedIds.size} selected
             </p>
             <button

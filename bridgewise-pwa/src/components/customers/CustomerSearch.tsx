@@ -47,7 +47,7 @@ export function CustomerSearch({
       }}
     >
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-[#6B6898]" aria-hidden />
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-[#6F7D75]" aria-hidden />
         <input
           type="text"
           enterKeyHint="search"
@@ -68,7 +68,7 @@ export function CustomerSearch({
               setOpen(false);
               (document.activeElement as HTMLElement | null)?.blur?.();
             }}
-            className="icon-btn absolute right-0.5 top-1/2 -translate-y-1/2 text-[#55517F]"
+            className="icon-btn absolute right-0.5 top-1/2 -translate-y-1/2 text-[#5D6B63]"
           >
             <X className="size-5" aria-hidden />
           </button>
@@ -84,9 +84,9 @@ export function CustomerSearch({
           {results.length > 0 ? (
             <>
               {!typed ? (
-                <p className="px-4 pt-3 text-[12px] font-bold text-[#55517F]">Recent customers</p>
+                <p className="px-4 pt-3 text-[12px] font-bold text-[#5D6B63]">Recent customers</p>
               ) : null}
-              <ul className="divide-y divide-[#F0EEF9]">
+              <ul className="divide-y divide-[#EEF3F0]">
                 {results.map((s, i) => (
                   <CustomerRow
                     key={s.customer.customer_id}
@@ -103,7 +103,7 @@ export function CustomerSearch({
             </>
           ) : typed ? (
             <div className="px-4 py-5 text-center">
-              <p className="text-[16px] font-bold text-[#0F0A2E]">No customer found</p>
+              <p className="text-[16px] font-bold text-[#0F1A14]">No customer found</p>
               <button
                 type="button"
                 onClick={() => {
@@ -119,7 +119,7 @@ export function CustomerSearch({
               </button>
             </div>
           ) : (
-            <p className="px-4 py-5 text-center text-[15px] text-[#55517F]">
+            <p className="px-4 py-5 text-center text-[15px] text-[#5D6B63]">
               Customers you save will show up here.
             </p>
           )}

@@ -51,13 +51,13 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 function wrap(lines: string[], code?: string): string {
   const big = code
-    ? `<p style="font-size:36px;font-weight:800;letter-spacing:8px;margin:8px 0 20px;color:#17104A">${esc(code)}</p>`
+    ? `<p style="font-size:36px;font-weight:800;letter-spacing:8px;margin:8px 0 20px;color:#0B4D35">${esc(code)}</p>`
     : "";
   const [first, ...rest] = lines;
-  return `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:440px;margin:0 auto;padding:24px;color:#0F0A2E">
-  <p style="font-size:20px;font-weight:800;margin:0 0 16px;color:#17104A">OnRecord</p>
+  return `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:440px;margin:0 auto;padding:24px;color:#0F1A14">
+  <p style="font-size:20px;font-weight:800;margin:0 0 16px;color:#0B4D35">OnRecord</p>
   <p style="font-size:16px;margin:0 0 8px">${esc(first)}</p>${big}
-  ${rest.map((l) => `<p style="font-size:14px;color:#55517F;margin:0 0 8px">${esc(l)}</p>`).join("\n  ")}
+  ${rest.map((l) => `<p style="font-size:14px;color:#5D6B63;margin:0 0 8px">${esc(l)}</p>`).join("\n  ")}
 </div>`;
 }
 

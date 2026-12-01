@@ -68,17 +68,17 @@ function ChooseNumberSheet({
         >
           <div className="sheet-grab" />
           <div className="mb-3 flex items-center justify-between">
-            <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F0A2E]">
+            <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F1A14]">
               Choose a number
             </h2>
-            <button type="button" onClick={onClose} aria-label="Close" className="icon-btn bg-[#F1F0F8] text-[#3B3670]">
+            <button type="button" onClick={onClose} aria-label="Close" className="icon-btn bg-[#EEF3F0] text-[#2F3D35]">
               <X className="size-5" aria-hidden />
             </button>
           </div>
 
-          <p className="text-[13px] font-bold text-[#3B3670]">Saved customers</p>
+          <p className="text-[13px] font-bold text-[#2F3D35]">Saved customers</p>
           <div className="relative mt-1.5">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-[#6B6898]" aria-hidden />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-[#6F7D75]" aria-hidden />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -87,24 +87,24 @@ function ChooseNumberSheet({
               className="field pl-11"
             />
           </div>
-          <ul className="mt-2 max-h-48 overflow-y-auto rounded-2xl border border-[#E6E3F5] bg-white">
+          <ul className="mt-2 max-h-48 overflow-y-auto rounded-2xl border border-[#E3EAE6] bg-white">
             {saved.length === 0 ? (
-              <li className="px-4 py-3 text-[14px] text-[#55517F]">
+              <li className="px-4 py-3 text-[14px] text-[#5D6B63]">
                 {query ? "No one found." : "No saved customers with a number yet."}
               </li>
             ) : (
               saved.map((c) => (
-                <li key={c.customer_id} className="border-b border-[#F0EEF9] last:border-b-0">
+                <li key={c.customer_id} className="border-b border-[#EEF3F0] last:border-b-0">
                   <button
                     type="button"
                     onClick={() => {
                       onCustomerName?.(c.name);
                       onNumber(c.phone ?? "");
                     }}
-                    className="flex min-h-12 w-full items-center justify-between gap-3 px-4 text-left active:bg-[#F4F3FF]"
+                    className="flex min-h-12 w-full items-center justify-between gap-3 px-4 text-left active:bg-[#F3F6F4]"
                   >
-                    <span className="truncate text-[15px] font-bold text-[#0F0A2E]">{c.name}</span>
-                    <span className="amount shrink-0 text-[14px] text-[#55517F]">{c.phone}</span>
+                    <span className="truncate text-[15px] font-bold text-[#0F1A14]">{c.name}</span>
+                    <span className="amount shrink-0 text-[14px] text-[#5D6B63]">{c.phone}</span>
                   </button>
                 </li>
               ))
@@ -207,7 +207,7 @@ export function PhoneField({
             type="button"
             onClick={onIcon}
             aria-label="Choose a number from your contacts"
-            className="icon-btn absolute right-0.5 top-1/2 -translate-y-1/2 text-[#17104A]"
+            className="icon-btn absolute right-0.5 top-1/2 -translate-y-1/2 text-[#0B4D35]"
           >
             <Contact className="size-6" aria-hidden />
           </button>
@@ -219,16 +219,16 @@ export function PhoneField({
         </p>
       ) : null}
       {choices ? (
-        <ul className="mt-2 overflow-hidden rounded-2xl border border-[#E6E3F5] bg-white" aria-label="Choose a number">
+        <ul className="mt-2 overflow-hidden rounded-2xl border border-[#E3EAE6] bg-white" aria-label="Choose a number">
           {choices.map((t) => (
-            <li key={t} className="border-b border-[#F0EEF9] last:border-b-0">
+            <li key={t} className="border-b border-[#EEF3F0] last:border-b-0">
               <button
                 type="button"
                 onClick={() => {
                   onChange(t);
                   setChoices(null);
                 }}
-                className="amount min-h-11 w-full px-4 text-left text-[15px] font-semibold text-[#0F0A2E] active:bg-[#F4F3FF]"
+                className="amount min-h-11 w-full px-4 text-left text-[15px] font-semibold text-[#0F1A14] active:bg-[#F3F6F4]"
               >
                 {t}
               </button>

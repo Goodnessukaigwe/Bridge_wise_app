@@ -70,14 +70,14 @@ function StockCheckSheet({ onClose }: { onClose: () => void }) {
         <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="sheet-panel relative max-h-[90%] w-full overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3">
           <div className="sheet-grab" />
           <div className="mb-1 flex items-center justify-between">
-            <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F0A2E]">
+            <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F1A14]">
               Please check these products
             </h2>
-            <button type="button" onClick={onClose} aria-label="Close" className="icon-btn bg-[#F1F0F8] text-[#3B3670]">
+            <button type="button" onClick={onClose} aria-label="Close" className="icon-btn bg-[#EEF3F0] text-[#2F3D35]">
               <X className="size-5" aria-hidden />
             </button>
           </div>
-          <p className="mb-4 text-[15px] text-[#55517F]">
+          <p className="mb-4 text-[15px] text-[#5D6B63]">
             These were changed on more than one phone before they synced, so the count might be wrong. Count what you have and
             type the right number.
           </p>
@@ -85,8 +85,8 @@ function StockCheckSheet({ onClose }: { onClose: () => void }) {
           <div className="flex flex-col gap-3">
             {checks.map((c) => (
               <div key={c.sku_id} className="card px-4 py-3">
-                <p className="font-bold text-[#0F0A2E]">{c.sku?.display_name ?? c.sku_id}</p>
-                <p className="text-[14px] text-[#55517F]">
+                <p className="font-bold text-[#0F1A14]">{c.sku?.display_name ?? c.sku_id}</p>
+                <p className="text-[14px] text-[#5D6B63]">
                   OnRecord shows <span className={`font-bold ${(c.sku?.stock_qty ?? 0) < 0 ? "text-red-700" : ""}`}>{c.sku?.stock_qty ?? "?"}</span>
                   {c.reason === "negative" ? ", which is below zero." : "."}
                 </p>
@@ -104,7 +104,7 @@ function StockCheckSheet({ onClose }: { onClose: () => void }) {
                   </button>
                 </div>
                 {c.sku && c.sku.stock_qty >= 0 ? (
-                  <button type="button" className="mt-1 min-h-11 text-[14px] font-bold text-[#3B3670] underline" onClick={() => void db.stock_checks.delete(c.sku_id)}>
+                  <button type="button" className="mt-1 min-h-11 text-[14px] font-bold text-[#2F3D35] underline" onClick={() => void db.stock_checks.delete(c.sku_id)}>
                     The count is right
                   </button>
                 ) : null}

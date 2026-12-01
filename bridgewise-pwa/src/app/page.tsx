@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { CustomerPage } from "@/components/customers/CustomerPage";
 import { CustomersScreen } from "@/components/customers/CustomersScreen";
 import { BusinessSheet } from "@/components/shell/BusinessSheet";
-import { DraggableFab } from "@/components/capture/DraggableFab";
+import { HomeScreen } from "@/components/home/HomeScreen";
 import { AssistantSheet, type Incoming } from "@/components/assistant/AssistantSheet";
 import { captureChatText } from "@/lib/ai/captureText";
 import { hasAiConsent } from "@/lib/agent/consent";
@@ -33,7 +33,9 @@ export default function Page() {
 }
 
 function Home() {
-  const [tab, setTab] = useState<WorkspaceTab>("order");
+  const [tab, setTab] = useState<WorkspaceTab>("home");
+  const [openOrder, setOpenOrder] = useState<{ id: string; token: number } | null>(null);
+  const [restockToken, setRestockToken] = useState(0);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [incoming, setIncoming] = useState<Incoming | null>(null);
   const [captureOpen, setCaptureOpen] = useState(false);
@@ -59,6 +61,11 @@ function Home() {
     else if (open.screen === "stock") setTab("stock");
     else if (open.screen === "statement") setTab("statement");
     else setTab("order");
+  }
+
+  function startNewOrder() {
+    setTab("order");
+    setNewOrderFor({ name: "", phone: "", token: Date.now() });
   }
 
   // Android share sheet: the service worker keeps the shared item on the
@@ -91,6 +98,8 @@ function Home() {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <TopBar
+        dark={tab === "home"}
+        onOpenAssistant={() => setAssistantOpen(true)}
         onOpenCustomers={() => setCustomersOpen(true)}
         onOpenBusiness={() => setBusinessOpen(true)}
         onOpenAccount={() => setAccountOpen(true)}
@@ -98,18 +107,37 @@ function Home() {
       <main className="min-h-0 flex-1 overflow-y-auto">
         <StockCheckBanner />
         <div key={tab} style={{ animation: "tabFadeIn 150ms ease" }}>
+          {tab === "home" && (
+            <HomeScreen
+              onNewOrder={startNewOrder}
+              onAddStock={() => {
+                setTab("stock");
+                setRestockToken(Date.now());
+              }}
+              onPaste={() => setCaptureOpen(true)}
+              onAsk={() => setAssistantOpen(true)}
+              onOpenOrder={(id) => {
+                setTab("order");
+                setOpenOrder({ id, token: Date.now() });
+              }}
+              onGoOrders={() => setTab("order")}
+              onGoStock={() => setTab("stock")}
+              onGoMoney={() => setTab("statement")}
+            />
+          )}
           {tab === "order" && (
             <OrderStream
               onOpenCustomer={openCustomer}
+              openOrder={openOrder}
+              onOpenOrderConsumed={() => setOpenOrder(null)}
               newOrderFor={newOrderFor}
               onNewOrderConsumed={() => setNewOrderFor(null)}
             />
           )}
-          {tab === "stock" && <StockRoom />}
+          {tab === "stock" && <StockRoom restockToken={restockToken} />}
           {tab === "statement" && <PocketStatement />}
         </div>
       </main>
-      <DraggableFab onClick={() => setAssistantOpen(true)} />
       <BottomNav tab={tab} onTabChange={setTab} />
       {customersOpen ? (
         <CustomersScreen

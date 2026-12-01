@@ -175,13 +175,13 @@ export function Composer({ busy, online, incoming, onSend, onStop, onSaveDraft, 
 
   if (rec) {
     return (
-      <div className="flex items-center gap-3 border-t border-[#E7E4F5] bg-white px-3 py-3" role="status">
-        <button type="button" onClick={cancelRecording} className="icon-btn bg-[#F1F0F8] text-[#3B3670]" aria-label="Cancel recording">
+      <div className="flex items-center gap-3 border-t border-[#E3EAE6] bg-white px-3 py-3" role="status">
+        <button type="button" onClick={cancelRecording} className="icon-btn bg-[#EEF3F0] text-[#2F3D35]" aria-label="Cancel recording">
           <X className="size-5" aria-hidden />
         </button>
         <span className="size-3 animate-pulse rounded-full bg-red-600" aria-hidden />
-        <p className="flex-1 text-[16px] font-bold text-[#0F0A2E]">
-          Recording {clock(rec.seconds)} <span className="font-medium text-[#8F8BB3]">/ {clock(MAX_RECORD_SECONDS)}</span>
+        <p className="flex-1 text-[16px] font-bold text-[#0F1A14]">
+          Recording {clock(rec.seconds)} <span className="font-medium text-[#93A098]">/ {clock(MAX_RECORD_SECONDS)}</span>
         </p>
         <button type="button" onClick={() => void finishRecording()} className="icon-btn bg-[#F59E0B] text-white" aria-label="Stop and send">
           <Square className="size-5 fill-current" aria-hidden />
@@ -191,7 +191,7 @@ export function Composer({ busy, online, incoming, onSend, onStop, onSaveDraft, 
   }
 
   return (
-    <div className="border-t border-[#E7E4F5] bg-white px-3 pb-3 pt-2">
+    <div className="border-t border-[#E3EAE6] bg-white px-3 pb-3 pt-2">
       {images.length > 0 ? (
         <div className="mb-2 flex gap-2">
           {images.map((img, i) => (
@@ -202,7 +202,7 @@ export function Composer({ busy, online, incoming, onSend, onStop, onSaveDraft, 
                 type="button"
                 aria-label="Remove photo"
                 onClick={() => setImages((cur) => cur.filter((_, j) => j !== i))}
-                className="absolute -right-1.5 -top-1.5 flex size-6 items-center justify-center rounded-full bg-[#17104A] text-white"
+                className="absolute -right-1.5 -top-1.5 flex size-6 items-center justify-center rounded-full bg-[#0B4D35] text-white"
               >
                 <X className="size-3.5" aria-hidden />
               </button>
@@ -217,26 +217,26 @@ export function Composer({ busy, online, incoming, onSend, onStop, onSaveDraft, 
             type="button"
             onClick={() => setMenu((m) => !m)}
             disabled={images.length >= MAX_IMAGES}
-            className="icon-btn bg-[#F1F0F8] text-[#3B3670]"
+            className="icon-btn bg-[#EEF3F0] text-[#2F3D35]"
             aria-label="Attach a photo"
             aria-expanded={menu}
           >
             <Paperclip className="size-5" aria-hidden />
           </button>
           {menu ? (
-            <div className="absolute bottom-12 left-0 z-10 w-48 rounded-2xl border border-[#DAD7EE] bg-white p-1 shadow-lg">
-              <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-[15px] font-semibold text-[#17104A] active:bg-[#F1F0F8]"
+            <div className="absolute bottom-12 left-0 z-10 w-48 rounded-2xl border border-[#D5DFD9] bg-white p-1 shadow-lg">
+              <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-[15px] font-semibold text-[#0B4D35] active:bg-[#EEF3F0]"
                 onClick={() => { setMenu(false); camera.current?.click(); }}>
                 <Camera className="size-5" aria-hidden /> Take a photo
               </button>
-              <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-[15px] font-semibold text-[#17104A] active:bg-[#F1F0F8]"
+              <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-[15px] font-semibold text-[#0B4D35] active:bg-[#EEF3F0]"
                 onClick={() => { setMenu(false); gallery.current?.click(); }}>
                 <ImageIcon className="size-5" aria-hidden /> From gallery
               </button>
             </div>
           ) : null}
         </div>
-        <button type="button" onClick={() => void paste()} className="icon-btn bg-[#F1F0F8] text-[#3B3670]" aria-label="Paste what I copied">
+        <button type="button" onClick={() => void paste()} className="icon-btn bg-[#EEF3F0] text-[#2F3D35]" aria-label="Paste what I copied">
           <ClipboardPaste className="size-5" aria-hidden />
         </button>
         <textarea
@@ -250,7 +250,7 @@ export function Composer({ busy, online, incoming, onSend, onStop, onSaveDraft, 
         />
         {text.trim() || images.length ? (
           busy ? (
-            <button type="button" onClick={onStop} className="icon-btn bg-[#17104A] text-white" aria-label="Stop">
+            <button type="button" onClick={onStop} className="icon-btn bg-[#0B4D35] text-white" aria-label="Stop">
               <Square className="size-5 fill-current" aria-hidden />
             </button>
           ) : (

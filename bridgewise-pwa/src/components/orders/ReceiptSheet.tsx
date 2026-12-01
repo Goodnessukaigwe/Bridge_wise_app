@@ -133,15 +133,15 @@ export function ReceiptSheet({
           <div className="sheet-grab" />
           <div className="mb-3 flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F0A2E]">
+              <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F1A14]">
                 Send receipt
               </h2>
-              <p className="truncate text-[16px] font-bold text-[#17104A]">{order.customer_name}</p>
-              <p className="amount text-[14px] text-[#55517F]">
+              <p className="truncate text-[16px] font-bold text-[#0B4D35]">{order.customer_name}</p>
+              <p className="amount text-[14px] text-[#5D6B63]">
                 {phone ? formatPhoneDisplay(phone) : "No phone number saved"}
               </p>
             </div>
-            <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className="icon-btn shrink-0 bg-[#F1F0F8] text-[#3B3670]">
+            <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className="icon-btn shrink-0 bg-[#EEF3F0] text-[#2F3D35]">
               <X className="size-5" aria-hidden />
             </button>
           </div>
@@ -160,7 +160,7 @@ export function ReceiptSheet({
                   We could not make the receipt. Please try again.
                 </p>
               ) : !file ? (
-                <p className="py-2 text-[15px] font-semibold text-[#55517F]" role="status">
+                <p className="py-2 text-[15px] font-semibold text-[#5D6B63]" role="status">
                   Making your receipt…
                 </p>
               ) : null}

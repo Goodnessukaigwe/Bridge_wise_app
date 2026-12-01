@@ -138,7 +138,7 @@ export function QuickCaptureModal({
       >
         <div className="sheet-grab" />
         <div className="mb-2 flex items-center justify-between">
-          <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F0A2E]">
+          <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F1A14]">
             Add from a chat or note
           </h2>
           <button
@@ -146,12 +146,12 @@ export function QuickCaptureModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="icon-btn bg-[#F1F0F8] text-[#3B3670]"
+            className="icon-btn bg-[#EEF3F0] text-[#2F3D35]"
           >
             <X className="size-5" aria-hidden />
           </button>
         </div>
-        <p className="mb-4 text-[15px] leading-relaxed text-[#55517F]">
+        <p className="mb-4 text-[15px] leading-relaxed text-[#5D6B63]">
           Paste a WhatsApp chat, or type something like “Fuel 5k” or
           “Restocked 20 Ankara”. Sales stay as <b>Not paid yet</b> until you
           tap <b>Mark as sold</b>.
@@ -181,7 +181,7 @@ export function QuickCaptureModal({
             <button
               type="button"
               onClick={() => setShowPaste(true)}
-              className="min-h-11 text-left text-[15px] font-semibold text-[#3B3670] underline underline-offset-2"
+              className="min-h-11 text-left text-[15px] font-semibold text-[#2F3D35] underline underline-offset-2"
             >
               Paste instead
             </button>

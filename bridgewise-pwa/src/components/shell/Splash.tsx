@@ -51,7 +51,7 @@ export function Splash() {
     <div
       aria-hidden="true"
       onPointerDown={skip}
-      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#17104A] ${
+      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0B4D35] ${
         phase === "out" ? "pointer-events-none" : ""
       }`}
       style={{

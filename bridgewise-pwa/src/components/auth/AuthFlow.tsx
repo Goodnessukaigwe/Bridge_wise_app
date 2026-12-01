@@ -78,9 +78,9 @@ export function AuthFlow({ reauthEmail, onCancel }: { reauthEmail?: string; onCa
         <div className="flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icons/onrecord-icon.svg" alt="" aria-hidden className="size-14" />
-          <p className="text-[28px] font-extrabold tracking-tight text-[#17104A]">OnRecord</p>
+          <p className="text-[28px] font-extrabold tracking-tight text-[#0B4D35]">OnRecord</p>
         </div>
-        <h1 className="mt-8 text-[26px] font-extrabold leading-tight tracking-tight text-[#0F0A2E]">
+        <h1 className="mt-8 text-[26px] font-extrabold leading-tight tracking-tight text-[#0F1A14]">
           Your orders, stock and money, all in one place.
         </h1>
         <div className="mt-6 flex flex-col gap-3">
@@ -90,10 +90,10 @@ export function AuthFlow({ reauthEmail, onCancel }: { reauthEmail?: string; onCa
             { icon: ShieldCheck, text: "Only you can see your records." },
           ].map(({ icon: Icon, text }) => (
             <div key={text} className="card flex items-start gap-3 px-4 py-3">
-              <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#FEF0C7] text-[#7A4300]">
+              <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#E4F1EA] text-[#0B4D35]">
                 <Icon className="size-5" aria-hidden />
               </span>
-              <p className="text-[15px] text-[#3B3670]">{text}</p>
+              <p className="text-[15px] text-[#2F3D35]">{text}</p>
             </div>
           ))}
         </div>
@@ -129,12 +129,12 @@ export function AuthFlow({ reauthEmail, onCancel }: { reauthEmail?: string; onCa
         >
           <EmailField value={email} onChange={setEmail} autoFocus />
           <PasswordField value={password} onChange={setPassword} isNew />
-          <label className="flex items-start gap-3 rounded-2xl bg-[#F1F0F8] px-3 py-3 text-[14px] text-[#3B3670]">
+          <label className="flex items-start gap-3 rounded-2xl bg-[#EEF3F0] px-3 py-3 text-[14px] text-[#2F3D35]">
             <input
               type="checkbox"
               checked={consent}
               onChange={(e) => setConsent(e.target.checked)}
-              className="mt-0.5 size-5 shrink-0 accent-[#17104A]"
+              className="mt-0.5 size-5 shrink-0 accent-[#0B4D35]"
             />
             <span>
               I agree to the{" "}
@@ -152,7 +152,7 @@ export function AuthFlow({ reauthEmail, onCancel }: { reauthEmail?: string; onCa
           <button type="submit" className="btn btn-primary min-h-[54px]" disabled={busy}>
             {busy ? "Creating your account…" : "Create account"}
           </button>
-          <p className="text-center text-[15px] text-[#55517F]">
+          <p className="text-center text-[15px] text-[#5D6B63]">
             Already have an account? <LinkButton onClick={() => go({ name: "login" })}>Log in</LinkButton>
           </p>
         </form>
@@ -166,7 +166,7 @@ export function AuthFlow({ reauthEmail, onCancel }: { reauthEmail?: string; onCa
         title="Check your email"
         sub={
           <>
-            We sent a 6-digit code to <span className="font-bold text-[#0F0A2E]">{screen.email}</span>. It can take a minute,
+            We sent a 6-digit code to <span className="font-bold text-[#0F1A14]">{screen.email}</span>. It can take a minute,
             and it may be in your spam folder.
           </>
         }
@@ -290,7 +290,7 @@ export function AuthFlow({ reauthEmail, onCancel }: { reauthEmail?: string; onCa
       title="Set a new password"
       sub={
         <>
-          If <span className="font-bold text-[#0F0A2E]">{screen.email}</span> has an account, we sent it a 6-digit code. Type it below
+          If <span className="font-bold text-[#0F1A14]">{screen.email}</span> has an account, we sent it a 6-digit code. Type it below
           with your new password. You will be logged out on your other phones.
         </>
       }

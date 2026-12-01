@@ -1,6 +1,6 @@
 "use client";
 
-import { PackagePlus, Plus, X } from "lucide-react";
+import { PackagePlus, Plus, Search, X } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -118,80 +118,84 @@ function formFromSku(sku: Sku): SkuFormState {
   };
 }
 
-function SkuCard({
+function SkuRow({
   sku,
   restockPace,
   index,
   onEdit,
+  onRestock,
 }: {
   sku: Sku;
   restockPace: number;
   index: number;
   onEdit: (sku: Sku) => void;
+  onRestock: (sku: Sku) => void;
 }) {
   const color = colorOf(sku);
   const badge = BADGE[color];
-
-  const accent =
+  const rawType = variantFromSkuId(sku.sku_id);
+  const typeLabel = ["none", "std", "default", "standard"].includes(rawType.toLowerCase()) ? "" : rawType;
+  const margin = sku.unit_selling_price - sku.unit_cost_price;
+  const tile =
     color === "GREEN"
-      ? "bg-[#10B981]"
+      ? "bg-[#E4F1EA] text-[#0B4D35]"
       : color === "YELLOW"
-        ? "bg-[#F97316]"
-        : "bg-[#EF4444]";
-  const typeLabel = variantFromSkuId(sku.sku_id);
+        ? "bg-[#FFF1D9] text-[#B9770E]"
+        : "bg-[#FDECEC] text-[#D64545]";
 
   return (
-    <li className="anim-card" style={{ ["--i" as string]: Math.min(index, 8) }}>
+    <li
+      className="anim-card flex items-center gap-3 py-3"
+      style={{ ["--i" as string]: Math.min(index, 8) }}
+    >
       <button
         type="button"
         onClick={() => onEdit(sku)}
-        className="card relative w-full overflow-hidden py-4 pl-5 pr-4 text-left transition-transform active:scale-[0.985]"
+        className="flex min-w-0 flex-1 items-center gap-3 text-left"
       >
-        <span aria-hidden className={`absolute inset-y-0 left-0 w-1.5 ${accent}`} />
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <p className="text-[17px] font-bold leading-snug text-[#0F0A2E]">{sku.display_name}</p>
-              {sku.product_type === "maker" ? (
-                <span className="pill pill-indigo shrink-0">Made by me</span>
-              ) : null}
-            </div>
-            <p className="mt-0.5 truncate text-[13px] text-[#55517F]">
-              Type: {typeLabel}
-            </p>
-          </div>
-          <span
-            className={`pill shrink-0 ${badge.className}`}
-          >
-            {badge.label}
+        <span className={`flex size-11 shrink-0 items-center justify-center rounded-[14px] text-[16px] font-extrabold ${tile}`}>
+          {sku.display_name.trim().charAt(0).toUpperCase() || "?"}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5">
+            <span className="truncate text-[15px] font-bold text-[#0F1A14]">{sku.display_name}</span>
+            {sku.product_type === "maker" ? (
+              <span className="pill pill-indigo shrink-0 !px-1.5 !text-[10.5px]">Made by me</span>
+            ) : null}
           </span>
-        </div>
-        <dl className="mt-3 grid grid-cols-3 gap-2 rounded-2xl bg-[#F4F3FF] px-3 py-2.5 text-sm">
-          <div>
-            <dt className="text-xs font-semibold text-[#55517F]">In stock</dt>
-            <dd className="text-[17px] font-bold tabular-nums text-[#0F0A2E]">
-              {sku.stock_qty}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs font-semibold text-[#55517F]">Cost you</dt>
-            <dd className="text-[15px] font-bold tabular-nums text-[#0F0A2E]">
-              {formatNaira(sku.unit_cost_price)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs font-semibold text-[#55517F]">You sell at</dt>
-            <dd className="text-[15px] font-bold tabular-nums text-[#0F0A2E]">
-              {formatNaira(sku.unit_selling_price)}
-            </dd>
-          </div>
-        </dl>
-        {color === "YELLOW" && restockPace >= 1 ? (
-          <p className="mt-3 text-[14px] font-semibold text-[#9A3412]">
-            Add about {restockPace} more. This is how fast it sold this week.
-          </p>
-        ) : null}
+          <span className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-[#5D6B63]">
+            <span className="amount truncate">
+              {sku.stock_qty} left{typeLabel ? ` · ${typeLabel}` : ""}
+            </span>
+            <span className={`pill shrink-0 !px-1.5 !py-0.5 !text-[10.5px] ${badge.className}`}>{badge.label}</span>
+          </span>
+          {color === "YELLOW" && restockPace >= 1 ? (
+            <span className="mt-0.5 block text-[12px] font-semibold text-[#9A3412]">
+              Add about {restockPace} more, based on this week
+            </span>
+          ) : null}
+        </span>
       </button>
+      {color === "RED" ? (
+        <button
+          type="button"
+          onClick={() => onRestock(sku)}
+          className="btn btn-success !min-h-9 shrink-0 !rounded-xl !px-3 text-[13px]"
+        >
+          Restock
+        </button>
+      ) : (
+        <div className="shrink-0 text-right">
+          <span className="amount block text-[15px] font-extrabold text-[#0F1A14]">
+            {formatNaira(sku.unit_selling_price)}
+          </span>
+          {margin > 0 ? (
+            <span className="amount block text-[12px] font-bold text-[#11674A]">
+              +{formatNaira(margin)} each
+            </span>
+          ) : null}
+        </div>
+      )}
     </li>
   );
 }
@@ -291,7 +295,7 @@ function SkuFormSheet({
         >
           <div className="sheet-grab" />
           <div className="mb-3 flex items-center justify-between">
-            <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F0A2E]">
+            <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F1A14]">
               {creating ? "Add a product" : "Edit product"}
             </h2>
             <button
@@ -299,7 +303,7 @@ function SkuFormSheet({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="icon-btn bg-[#F1F0F8] text-[#3B3670]"
+              className="icon-btn bg-[#EEF3F0] text-[#2F3D35]"
             >
               <X className="size-5" aria-hidden />
             </button>
@@ -329,18 +333,18 @@ function SkuFormSheet({
           </label>
 
           {/* Maker / reseller toggle */}
-          <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[#F1F0F8] p-1">
+          <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[#EEF3F0] p-1">
             <button
               type="button"
               onClick={() => setField("productMode", "reseller")}
-              className={`min-h-11 rounded-xl py-2 text-[14px] font-bold transition-colors ${form.productMode === "reseller" ? "bg-[#17104A] text-white shadow-sm" : "text-[#55517F]"}`}
+              className={`min-h-11 rounded-xl py-2 text-[14px] font-bold transition-colors ${form.productMode === "reseller" ? "bg-[#0B4D35] text-white shadow-sm" : "text-[#5D6B63]"}`}
             >
               I buy &amp; resell
             </button>
             <button
               type="button"
               onClick={() => setField("productMode", "maker")}
-              className={`min-h-11 rounded-xl py-2 text-[14px] font-bold transition-colors ${form.productMode === "maker" ? "bg-[#17104A] text-white shadow-sm" : "text-[#55517F]"}`}
+              className={`min-h-11 rounded-xl py-2 text-[14px] font-bold transition-colors ${form.productMode === "maker" ? "bg-[#0B4D35] text-white shadow-sm" : "text-[#5D6B63]"}`}
             >
               I make this
             </button>
@@ -375,7 +379,7 @@ function SkuFormSheet({
               {batchQtyNum > 0 && batchCostNum > 0 ? (
                 <p className="hint">
                   Each one costs you{" "}
-                  <span className="font-semibold text-[#0F0A2E]">
+                  <span className="font-semibold text-[#0F1A14]">
                     ₦{derivedUnitCost.toFixed(2)}
                   </span>
                   {profitPreview != null && sellNum > 0 ? (
@@ -457,11 +461,20 @@ function SkuFormSheet({
   );
 }
 
-export function StockRoom() {
+type StockFilter = "all" | StockColor;
+
+export function StockRoom({ restockToken }: { restockToken?: number } = {}) {
   const skus = useSkus();
   const orders = useOrders();
   const [sheet, setSheet] = useState<Sku | null | "new">(null);
-  const [restockOpen, setRestockOpen] = useState(false);
+  const [restock, setRestock] = useState<{ skuId: string } | null>(null);
+  const [filter, setFilter] = useState<StockFilter>("all");
+  const [query, setQuery] = useState("");
+
+  // "Add stock" on Home opens the restock sheet straight away.
+  useEffect(() => {
+    if (restockToken) setRestock({ skuId: "" });
+  }, [restockToken]);
 
   const sorted = useMemo(
     () => (skus ? pinLowStockFirst(skus) : []),
@@ -479,33 +492,50 @@ export function StockRoom() {
   if (skus === undefined) {
     return (
       <section className="flex min-h-full flex-col items-center justify-center px-6 py-10 text-center">
-        <h1 className="page-title">Stock Room</h1>
-        <p className="mt-3 text-[15px] text-[#55517F]">Loading your stock…</p>
+        <h1 className="page-title">Stock</h1>
+        <p className="mt-3 text-[15px] text-[#5D6B63]">Loading your stock…</p>
       </section>
     );
   }
 
+  const counts = { YELLOW: 0, RED: 0, GREEN: 0 } as Record<StockColor, number>;
+  for (const sku of sorted) counts[colorOf(sku)] += 1;
+  const q = query.trim().toLowerCase();
+  const shown = sorted.filter(
+    (sku) =>
+      (filter === "all" || colorOf(sku) === filter) &&
+      (!q || sku.display_name.toLowerCase().includes(q)),
+  );
+  const shelfValue = sorted.reduce(
+    (sum, sku) => sum + Math.max(0, sku.stock_qty) * sku.unit_cost_price,
+    0,
+  );
+  const chips: { id: StockFilter; label: string; n: number }[] = [
+    { id: "all", label: "All", n: sorted.length },
+    { id: "YELLOW", label: "Running low", n: counts.YELLOW },
+    { id: "RED", label: "Out of stock", n: counts.RED },
+  ];
+
   return (
-    <section className="flex min-h-full flex-col px-4 py-6">
-      <h1 className="page-title">Stock Room</h1>
-      <p className="page-sub mt-0.5">What you have on your shelf</p>
-      <div className="mt-4 grid grid-cols-2 gap-2.5">
+    <section className="flex min-h-full flex-col gap-3 px-4 pb-8 pt-2">
+      <div className="flex items-center gap-2">
+        <h1 className="page-title flex-1">Stock</h1>
         <button
           type="button"
-          onClick={() => setSheet("new")}
-          className="btn btn-primary min-h-[54px] !px-3 whitespace-nowrap"
+          onClick={() => setRestock({ skuId: "" })}
+          disabled={sorted.length === 0}
+          className="btn btn-secondary !min-h-10 !rounded-xl !px-3 text-[13px]"
         >
-          <Plus className="size-5" strokeWidth={2.5} aria-hidden />
-          Add product
+          <PackagePlus className="size-4" aria-hidden />
+          Add stock
         </button>
         <button
           type="button"
-          onClick={() => setRestockOpen(true)}
-          disabled={sorted.length === 0}
-          className="btn btn-secondary min-h-[54px] !px-3 whitespace-nowrap"
+          onClick={() => setSheet("new")}
+          className="btn btn-success !min-h-10 !rounded-xl !px-3 text-[13px]"
         >
-          <PackagePlus className="size-5" aria-hidden />
-          Add new stock
+          <Plus className="size-4" strokeWidth={2.5} aria-hidden />
+          Product
         </button>
       </div>
 
@@ -516,17 +546,61 @@ export function StockRoom() {
           body="Add your first product and we will keep count of your stock for you."
         />
       ) : (
-        <ul className="mt-6 space-y-3">
-          {sorted.map((sku, index) => (
-            <SkuCard
-              key={sku.sku_id}
-              index={index}
-              sku={sku}
-              restockPace={paceBySku.get(sku.sku_id) ?? 0}
-              onEdit={setSheet}
+        <>
+          <label className="relative block">
+            <span className="sr-only">Find a product</span>
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-[#93A098]" aria-hidden />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Find a product"
+              className="field !pl-10"
+              type="search"
             />
-          ))}
-        </ul>
+          </label>
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5">
+            {chips.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setFilter(chip.id)}
+                aria-pressed={filter === chip.id}
+                className={`shrink-0 rounded-full border px-3.5 py-1.5 text-[13px] font-bold ${
+                  filter === chip.id
+                    ? "border-[#0B4D35] bg-[#0B4D35] text-white"
+                    : "border-[#E3EAE6] bg-white text-[#5D6B63]"
+                }`}
+              >
+                {chip.label} <span className="amount">{chip.n}</span>
+              </button>
+            ))}
+          </div>
+          {shown.length === 0 ? (
+            <p className="card px-4 py-6 text-center text-[14px] text-[#5D6B63]">
+              No products match.
+            </p>
+          ) : (
+            <ul className="card divide-y divide-[#EEF3F0] px-4">
+              {shown.map((sku, index) => (
+                <SkuRow
+                  key={sku.sku_id}
+                  index={index}
+                  sku={sku}
+                  restockPace={paceBySku.get(sku.sku_id) ?? 0}
+                  onEdit={setSheet}
+                  onRestock={(s) => setRestock({ skuId: s.sku_id })}
+                />
+              ))}
+            </ul>
+          )}
+          <div className="card flex items-center justify-between px-4 py-3.5">
+            <div>
+              <p className="text-[12.5px] font-semibold text-[#5D6B63]">Value on your shelf</p>
+              <p className="amount text-[20px] font-extrabold text-[#0F1A14]">{formatNaira(shelfValue)}</p>
+            </div>
+            <p className="text-[12px] text-[#93A098]">at cost price</p>
+          </div>
+        </>
       )}
 
       {sheet ? (
@@ -535,10 +609,11 @@ export function StockRoom() {
           onClose={() => setSheet(null)}
         />
       ) : null}
-      {restockOpen ? (
+      {restock ? (
         <RestockSheet
           skus={sorted}
-          onClose={() => setRestockOpen(false)}
+          initialSkuId={restock.skuId}
+          onClose={() => setRestock(null)}
         />
       ) : null}
     </section>

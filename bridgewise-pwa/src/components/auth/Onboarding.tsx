@@ -59,14 +59,14 @@ export function Onboarding() {
         <LinkButton onClick={finishOnboarding}>Skip</LinkButton>
       </div>
       <div className="flex flex-1 flex-col items-center justify-center text-center">
-        <span className="flex size-20 items-center justify-center rounded-3xl bg-gradient-to-b from-[#2A1F7A] to-[#17104A] text-[#FCD34D] shadow-lg">
+        <span className="flex size-20 items-center justify-center rounded-3xl bg-gradient-to-b from-[#11674A] to-[#0B4D35] text-[#FCD34D] shadow-lg">
           <Icon className="size-10" aria-hidden />
         </span>
-        <h1 className="mt-6 text-[24px] font-extrabold tracking-tight text-[#0F0A2E]">{title}</h1>
-        <p className="mt-3 max-w-xs text-[16px] leading-snug text-[#55517F]">{text}</p>
+        <h1 className="mt-6 text-[24px] font-extrabold tracking-tight text-[#0F1A14]">{title}</h1>
+        <p className="mt-3 max-w-xs text-[16px] leading-snug text-[#5D6B63]">{text}</p>
         <div className="mt-6 flex gap-2" aria-label={`Page ${step + 1} of ${TOUR.length}`}>
           {TOUR.map((_, i) => (
-            <span key={i} className={`h-2 rounded-full transition-all ${i === step ? "w-6 bg-[#17104A]" : "w-2 bg-[#DAD7EE]"}`} />
+            <span key={i} className={`h-2 rounded-full transition-all ${i === step ? "w-6 bg-[#0B4D35]" : "w-2 bg-[#D5DFD9]"}`} />
           ))}
         </div>
       </div>

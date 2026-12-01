@@ -97,10 +97,10 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
         >
           <div className="sheet-grab" />
           <div className="mb-3 flex items-center justify-between">
-            <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F0A2E]">
+            <h2 id={titleId} className="text-[20px] font-extrabold tracking-tight text-[#0F1A14]">
               {step === "delete" ? "Delete my account" : step === "signout" ? "Sign out" : "Your account"}
             </h2>
-            <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className="icon-btn bg-[#F1F0F8] text-[#3B3670]">
+            <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className="icon-btn bg-[#EEF3F0] text-[#2F3D35]">
               <X className="size-5" aria-hidden />
             </button>
           </div>
@@ -108,9 +108,9 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
           {step === "main" ? (
             <div className="flex flex-col gap-4">
               <div className="card px-4 py-3">
-                <p className="text-[13px] font-bold text-[#55517F]">Signed in as</p>
-                <p className="truncate text-[16px] font-bold text-[#0F0A2E]">{account.email}</p>
-                {account.businessName ? <p className="mt-1 truncate text-[15px] text-[#3B3670]">{account.businessName}</p> : null}
+                <p className="text-[13px] font-bold text-[#5D6B63]">Signed in as</p>
+                <p className="truncate text-[16px] font-bold text-[#0F1A14]">{account.email}</p>
+                {account.businessName ? <p className="mt-1 truncate text-[15px] text-[#2F3D35]">{account.businessName}</p> : null}
               </div>
 
               <div className="card flex items-start gap-3 px-4 py-3">
@@ -119,8 +119,8 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
                 ) : (
                   <CloudCheck className="mt-0.5 size-6 shrink-0 text-[#059669]" aria-hidden />
                 )}
-                <div className="min-w-0 flex-1 text-[14px] text-[#3B3670]" role="status">
-                  <p className="font-bold text-[#0F0A2E]">
+                <div className="min-w-0 flex-1 text-[14px] text-[#2F3D35]" role="status">
+                  <p className="font-bold text-[#0F1A14]">
                     {syncing
                       ? "Syncing..."
                       : sync.justSaved && pending === 0
@@ -182,14 +182,14 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
                   </button>
                 </div>
               ) : (
-                <p className="text-[15px] text-[#55517F]">Everything is saved online. You can log in again on any phone to get it back.</p>
+                <p className="text-[15px] text-[#5D6B63]">Everything is saved online. You can log in again on any phone to get it back.</p>
               )}
-              <label className="flex items-start gap-3 rounded-2xl bg-[#F1F0F8] px-3 py-3 text-[14px] text-[#3B3670]">
+              <label className="flex items-start gap-3 rounded-2xl bg-[#EEF3F0] px-3 py-3 text-[14px] text-[#2F3D35]">
                 <input
                   type="checkbox"
                   checked={removeLocal}
                   onChange={(e) => setRemoveLocal(e.target.checked)}
-                  className="mt-0.5 size-5 shrink-0 accent-[#17104A]"
+                  className="mt-0.5 size-5 shrink-0 accent-[#0B4D35]"
                 />
                 <span>
                   <span className="font-bold">Also remove my records from this phone.</span> Best on a shared phone.
@@ -211,17 +211,17 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
 
           {step === "delete" ? (
             <div className="flex flex-col gap-4">
-              <p className="text-[15px] text-[#55517F]">
+              <p className="text-[15px] text-[#5D6B63]">
                 This removes your account and every record kept online for it. It cannot be undone. Type your password to
                 confirm.
               </p>
               <PasswordField value={password} onChange={setPassword} autoFocus />
-              <label className="flex items-start gap-3 rounded-2xl bg-[#F1F0F8] px-3 py-3 text-[14px] text-[#3B3670]">
+              <label className="flex items-start gap-3 rounded-2xl bg-[#EEF3F0] px-3 py-3 text-[14px] text-[#2F3D35]">
                 <input
                   type="checkbox"
                   checked={removeLocal}
                   onChange={(e) => setRemoveLocal(e.target.checked)}
-                  className="mt-0.5 size-5 shrink-0 accent-[#17104A]"
+                  className="mt-0.5 size-5 shrink-0 accent-[#0B4D35]"
                 />
                 <span>Also remove my records from this phone.</span>
               </label>

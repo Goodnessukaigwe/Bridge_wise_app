@@ -67,26 +67,26 @@ export function AssistantSheet({
 
   return (
     <div
-      className="assistant-sheet absolute inset-0 z-50 flex flex-col bg-[#F6F5FB]"
+      className="assistant-sheet absolute inset-0 z-50 flex flex-col bg-[#F3F6F4]"
       role="dialog"
       aria-modal="true"
       aria-label="OnRecord assistant"
     >
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-to-b from-[#241A6E] to-[#17104A] px-3">
+      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-to-b from-[#11674A] to-[#0B4D35] px-3">
         <button type="button" onClick={onClose} className="icon-btn text-white" aria-label="Close assistant">
           <X className="size-6" aria-hidden />
         </button>
         <div className="min-w-0 flex-1">
           <p className="text-[17px] font-extrabold leading-tight text-white">OnRecord assistant</p>
-          <p className="text-[12px] font-semibold leading-tight text-[#B8B3E6]">Nothing is sold until you tap Approve</p>
+          <p className="text-[12px] font-semibold leading-tight text-[#BCCBC2]">Nothing is sold until you tap Approve</p>
         </div>
         <div className="relative">
           <button type="button" onClick={() => setMenu((m) => !m)} className="icon-btn text-white" aria-label="More">
             <MoreVertical className="size-5" aria-hidden />
           </button>
           {menu ? (
-            <div className="absolute right-0 top-12 z-10 w-56 rounded-2xl border border-[#DAD7EE] bg-white p-1 shadow-lg">
-              <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-[15px] font-semibold text-[#17104A] active:bg-[#F1F0F8]"
+            <div className="absolute right-0 top-12 z-10 w-56 rounded-2xl border border-[#D5DFD9] bg-white p-1 shadow-lg">
+              <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-[15px] font-semibold text-[#0B4D35] active:bg-[#EEF3F0]"
                 onClick={() => { setMenu(false); onQuickCapture(); }}>
                 Save a chat as a draft
               </button>
@@ -146,7 +146,7 @@ export function AssistantSheet({
             <div ref={end} />
           </div>
           {notice ? (
-            <p role="status" className="mx-3 mb-2 rounded-xl bg-[#17104A] px-3 py-2 text-[14px] font-semibold text-white">
+            <p role="status" className="mx-3 mb-2 rounded-xl bg-[#0B4D35] px-3 py-2 text-[14px] font-semibold text-white">
               {notice}
             </p>
           ) : null}
@@ -167,8 +167,8 @@ export function AssistantSheet({
 
 function Welcome() {
   return (
-    <div className="mx-2 mt-6 rounded-2xl bg-white p-4 text-[15px] leading-relaxed text-[#55517F]">
-      <p className="font-bold text-[#0F0A2E]">Hello! Tell me what happened today.</p>
+    <div className="mx-2 mt-6 rounded-2xl bg-white p-4 text-[15px] leading-relaxed text-[#5D6B63]">
+      <p className="font-bold text-[#0F1A14]">Hello! Tell me what happened today.</p>
       <ul className="mt-2 list-disc space-y-1 pl-5">
         <li>Paste a WhatsApp chat and I will save it as a not-paid order.</li>
         <li>Say or type “Restocked 20 Ankara for 40k” or “Fuel 5k”.</li>
@@ -183,11 +183,11 @@ function Consent({ onAgree, onNotNow, onDraft }: { onAgree: () => void; onNotNow
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-5 py-6">
       <div className="mx-auto max-w-sm rounded-3xl bg-white p-5">
-        <span className="mb-3 flex size-12 items-center justify-center rounded-2xl bg-[#E6E3FA] text-[#17104A]">
+        <span className="mb-3 flex size-12 items-center justify-center rounded-2xl bg-[#E4F1EA] text-[#0B4D35]">
           <ShieldCheck className="size-7" aria-hidden />
         </span>
-        <h2 className="text-[20px] font-extrabold tracking-tight text-[#0F0A2E]">Before we start</h2>
-        <div className="mt-2 space-y-3 text-[15px] leading-relaxed text-[#55517F]">
+        <h2 className="text-[20px] font-extrabold tracking-tight text-[#0F1A14]">Before we start</h2>
+        <div className="mt-2 space-y-3 text-[15px] leading-relaxed text-[#5D6B63]">
           <p>
             The assistant uses an AI service from Google to understand what you type, paste, photograph or say. When
             you send a message, the words, photos and voice notes in it are sent over the internet to that service.
@@ -212,7 +212,7 @@ function Consent({ onAgree, onNotNow, onDraft }: { onAgree: () => void; onNotNow
         <button type="button" onClick={onNotNow} className="btn btn-quiet mt-2 w-full">
           Not now
         </button>
-        <button type="button" onClick={onDraft} className="mt-3 w-full min-h-11 text-[14px] font-bold text-[#3B3670] underline underline-offset-2">
+        <button type="button" onClick={onDraft} className="mt-3 w-full min-h-11 text-[14px] font-bold text-[#2F3D35] underline underline-offset-2">
           Just save a chat as a draft
         </button>
       </div>
@@ -242,7 +242,7 @@ function Bubble({
       {(text || m.thumbs?.length || m.voice) && (
         <div
           className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-[15px] leading-relaxed ${
-            mine ? "rounded-br-md bg-[#17104A] text-white" : "rounded-bl-md bg-white text-[#0F0A2E]"
+            mine ? "rounded-br-md bg-[#0B4D35] text-white" : "rounded-bl-md bg-white text-[#0F1A14]"
           }`}
         >
           {m.thumbs?.length ? (
@@ -262,7 +262,7 @@ function Bubble({
         </div>
       )}
       {m.progress ? (
-        <p role="status" className="flex items-center gap-2 px-1 text-[14px] font-semibold text-[#6B67A0]">
+        <p role="status" className="flex items-center gap-2 px-1 text-[14px] font-semibold text-[#6F7D75]">
           <Loader2 className="size-4 animate-spin" aria-hidden /> {m.progress}
         </p>
       ) : null}
@@ -292,7 +292,7 @@ function Bubble({
         <div className="flex flex-wrap gap-2">
           {m.replies.map((r) => (
             <button key={r.label} type="button" onClick={() => onReply(r.send)}
-              className="min-h-10 rounded-full border-[1.5px] border-[#17104A] bg-white px-4 text-[14px] font-bold text-[#17104A] active:bg-[#E6E3FA]">
+              className="min-h-10 rounded-full border-[1.5px] border-[#0B4D35] bg-white px-4 text-[14px] font-bold text-[#0B4D35] active:bg-[#E4F1EA]">
               {r.label}
             </button>
           ))}
