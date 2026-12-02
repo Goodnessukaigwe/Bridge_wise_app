@@ -104,6 +104,22 @@ export const TOOL_DEFS: ToolDef[] = [
     parameters: { type: "object", properties: { period: PERIOD } },
   },
   {
+    name: "get_business_report",
+    level: "read",
+    description:
+      "The vendor's business report for a period: sales, profit, best sellers, stock to watch and short advice. Use for 'how is my business doing?'.",
+    parameters: {
+      type: "object",
+      properties: {
+        period: {
+          type: "string",
+          enum: ["week", "month", "last30"],
+          description: "week (this week), month (this month) or last30 (last 30 days)",
+        },
+      },
+    },
+  },
+  {
     name: "create_pending_order",
     level: "safe_write",
     description:
@@ -135,6 +151,7 @@ export const TOOL_DEFS: ToolDef[] = [
         items: ITEMS,
         delivery_address: str("Optional"),
         customer_phone: str("Optional"),
+        total_amount: num("Optional. The amount for this order in naira, if the vendor says it."),
       },
       required: ["order_ref"],
     },
@@ -224,17 +241,30 @@ export const TOOL_DEFS: ToolDef[] = [
   {
     name: "create_product",
     level: "approval",
-    description: "Add a new product to the Stock Room. Ask the vendor first. Needs their tap.",
+    description:
+      "Add a new product to the Stock Room. Every field is optional; leave out what the vendor did not say. Leave quantity out and the stock is not counted. Use kind menu for things that are always available (food, services). Needs the vendor's tap.",
     parameters: {
       type: "object",
       properties: {
         name: str("Product name"),
-        variant: str("Size, colour or type. Use Std if none."),
-        cost_price: num("What it cost per piece"),
-        selling_price: num("Selling price per piece"),
-        quantity: num("How many in stock now"),
+        kind: { type: "string", enum: ["counted", "menu"], description: "counted (default) or menu (always available, no stock)" },
+        cost_price: num("What it cost per piece. Leave out if unknown."),
+        selling_price: num("Selling price per piece. Leave out if unknown."),
+        quantity: num("How many in stock now. Leave out if the vendor does not want to count."),
+        types: {
+          type: "array",
+          description: "Optional types such as colours or sizes. Each is its own stock record.",
+          items: {
+            type: "object",
+            properties: {
+              type: str("Type name, e.g. Black or Large"),
+              quantity: num("Count for this type"),
+              selling_price: num("Price for this type"),
+              cost_price: num("Cost for this type"),
+            },
+          },
+        },
       },
-      required: ["name", "cost_price", "selling_price", "quantity"],
     },
   },
   {
@@ -248,6 +278,20 @@ export const TOOL_DEFS: ToolDef[] = [
         name: str("New name, optional"),
         cost_price: num("Optional"),
         selling_price: num("Optional"),
+      },
+      required: ["product"],
+    },
+  },
+  {
+    name: "remove_product",
+    level: "approval",
+    description:
+      "Remove a product (all its types), or just one type, from the Stock Room. Past sales stay correct. Needs the vendor's tap.",
+    parameters: {
+      type: "object",
+      properties: {
+        product: str("Product name as said"),
+        type: str("Optional. Remove only this type, e.g. Red"),
       },
       required: ["product"],
     },

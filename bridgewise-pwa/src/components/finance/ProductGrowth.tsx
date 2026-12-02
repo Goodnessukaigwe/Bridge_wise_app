@@ -5,6 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState, PurseArt } from "@/components/ui/Illustrations";
 import { todayDateKey } from "@/lib/db/dexie";
 import { useOrders, useSaleEntries, useSkus } from "@/lib/db/hooks";
+import { groupKey, isCounted } from "@/lib/stock/model";
 import {
   buildBars,
   buildSaleLines,
@@ -216,6 +217,21 @@ function ProductDetail({
               ({period === "month" ? "last 30 days" : "last 7 days"})
             </span>
           </p>
+          {row.types.length > 0 ? (
+            <div className="mt-4">
+              <p className="text-[14px] font-bold text-[#0F1A14]">By type</p>
+              <ul className="mt-1 divide-y divide-[#EEF3F0] rounded-2xl border border-[#E3EAE6] px-3">
+                {row.types.map((t) => (
+                  <li key={t.label} className="flex items-center justify-between gap-3 py-2 text-[14px]">
+                    <span className="min-w-0 truncate font-semibold text-[#0F1A14]">{t.label}</span>
+                    <span className="amount shrink-0 text-[#5D6B63]">
+                      {t.units} sold · <b className="text-[#0B4D35]">{naira(t.revenue)}</b>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <BarChart bars={bars} label={`Sales of ${row.name} over time`} />
         </div>
       </div>
@@ -232,8 +248,8 @@ export function ProductGrowth() {
 
   const today = todayDateKey();
   const lines = useMemo(
-    () => (entries && orders ? buildSaleLines(entries, orders) : []),
-    [entries, orders],
+    () => (entries && orders ? buildSaleLines(entries, orders, skus ?? []) : []),
+    [entries, orders, skus],
   );
   const summary = useMemo(() => summarise(lines, period, today), [lines, period, today]);
 
@@ -242,7 +258,13 @@ export function ProductGrowth() {
   const hint = PERIODS.find((p) => p.id === period)?.hint ?? "";
   const total = compareTotal(summary.revenue, summary.prevRevenue, period);
   const openRow = summary.rows.find((r) => r.productId === openId) ?? null;
-  const openSku = openRow ? skus?.find((s) => s.sku_id === openRow.productId) : undefined;
+  // Stock left for the product: all its counted types added up. `null` when nothing is counted.
+  const openStock = (() => {
+    if (!openRow) return null;
+    const mine = (skus ?? []).filter((s) => groupKey(s) === openRow.productId);
+    const counted = mine.filter(isCounted);
+    return counted.length > 0 ? counted.reduce((n, s) => n + s.stock_qty, 0) : null;
+  })();
 
   return (
     <section className="mt-8" aria-labelledby="growth-title">
@@ -372,7 +394,7 @@ export function ProductGrowth() {
           row={openRow}
           period={period}
           lines={lines}
-          stockLeft={openSku ? openSku.stock_qty : null}
+          stockLeft={openStock}
           onClose={() => setOpenId(null)}
         />
       ) : null}

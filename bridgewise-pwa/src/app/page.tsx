@@ -135,7 +135,7 @@ function Home() {
             />
           )}
           {tab === "stock" && <StockRoom restockToken={restockToken} />}
-          {tab === "statement" && <PocketStatement />}
+          {tab === "statement" && <PocketStatement onGoStock={() => setTab("stock")} />}
         </div>
       </main>
       <BottomNav tab={tab} onTabChange={setTab} />

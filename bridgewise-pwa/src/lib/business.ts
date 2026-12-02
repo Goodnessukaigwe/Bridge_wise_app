@@ -20,9 +20,13 @@ export function loadBusiness(): Business | null {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return null;
     const b = JSON.parse(raw) as Partial<Business>;
-    if (!b || typeof b.name !== "string" || !b.name.trim()) return null;
+    if (!b || typeof b !== "object") return null;
+    const name = typeof b.name === "string" ? b.name : "";
+    const phone = typeof b.phone === "string" ? b.phone : "";
+    // Every detail is optional, but an empty record is the same as none.
+    if (!name.trim() && !phone.trim() && typeof b.logo !== "string") return null;
     return {
-      name: b.name,
+      name,
       phone: typeof b.phone === "string" ? b.phone : "",
       logo: typeof b.logo === "string" ? b.logo : undefined,
       logoW: b.logoW,

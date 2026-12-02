@@ -118,7 +118,7 @@ export function AssistantSheet({
       ) : (
         <>
           <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-            {a.loaded && a.messages.length === 0 ? <Welcome /> : null}
+            {a.loaded && a.messages.length === 0 ? <Welcome onAsk={(q) => void a.send({ text: q })} online={online} /> : null}
             <div className="flex flex-col gap-3">
               {a.messages.map((m) => (
                 <Bubble
@@ -165,7 +165,7 @@ export function AssistantSheet({
   );
 }
 
-function Welcome() {
+function Welcome({ onAsk, online }: { onAsk: (q: string) => void; online: boolean }) {
   return (
     <div className="mx-2 mt-6 rounded-2xl bg-white p-4 text-[15px] leading-relaxed text-[#5D6B63]">
       <p className="font-bold text-[#0F1A14]">Hello! Tell me what happened today.</p>
@@ -175,6 +175,15 @@ function Welcome() {
         <li>Send a photo of a list, a receipt or a transfer screenshot.</li>
         <li>Ask “how many Black Shoes are left?” or “wetin I sell today?”.</li>
       </ul>
+      {online ? (
+        <button
+          type="button"
+          onClick={() => onAsk("How is my business doing?")}
+          className="mt-3 rounded-full border border-[#0B4D35] bg-[#E4F1EA] px-4 py-2 text-[14px] font-bold text-[#0B4D35] active:bg-[#C8F169]"
+        >
+          How is my business doing?
+        </button>
+      ) : null}
     </div>
   );
 }

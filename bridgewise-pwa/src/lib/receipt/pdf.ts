@@ -1,3 +1,4 @@
+import { isMoney, lineValue, orderAmount, safeQty } from "@/lib/stock/model";
 import type { Business } from "@/lib/business";
 import { formatMoney, receiptFileName, receiptNumber } from "@/lib/receipt/helpers";
 import type { Order } from "@/types/bridgewise";
@@ -212,12 +213,12 @@ export async function buildReceiptPdf(
   tableHeader();
 
   const pageBreaks: number[] = [];
-  let total = 0;
+  // The sale's amount: a typed total wins, otherwise the priced lines.
+  const total = orderAmount(order) ?? 0;
   for (const line of order.items) {
-    const amount = line.unit_selling_price * line.quantity;
-    total += amount;
+    const amount = lineValue(line);
     font("normal", 9.5);
-    const nameLines = wrap(line.product_name, ITEM_W, 3);
+    const nameLines = wrap(line.product_name || "Item", ITEM_W, 3);
     const rowH = nameLines.length * 4.4 + 3.4;
     if (y + rowH > BODY_BOTTOM - 36) {
       pageBreaks.push(doc.getNumberOfPages());
@@ -229,12 +230,12 @@ export async function buildReceiptPdf(
     doc.setTextColor(...INK);
     font("normal", 9.5);
     doc.text(nameLines, M + 2.5, y + 3.6);
-    doc.text(String(line.quantity), COL_QTY, y + 3.6, { align: "right" });
-    doc.text(money(line.unit_selling_price), COL_PRICE, y + 3.6, {
+    doc.text(String(safeQty(line.quantity)), COL_QTY, y + 3.6, { align: "right" });
+    doc.text(isMoney(line.unit_selling_price) ? money(line.unit_selling_price) : "–", COL_PRICE, y + 3.6, {
       align: "right",
     });
     font("bold", 9.5);
-    doc.text(money(amount), COL_AMOUNT - 2.5, y + 3.6, { align: "right" });
+    doc.text(amount !== null ? money(amount) : "–", COL_AMOUNT - 2.5, y + 3.6, { align: "right" });
     y += rowH;
     doc.setDrawColor(...LINE);
     doc.setLineWidth(0.25);

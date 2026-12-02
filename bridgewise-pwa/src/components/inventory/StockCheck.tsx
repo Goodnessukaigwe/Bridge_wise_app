@@ -87,7 +87,7 @@ function StockCheckSheet({ onClose }: { onClose: () => void }) {
               <div key={c.sku_id} className="card px-4 py-3">
                 <p className="font-bold text-[#0F1A14]">{c.sku?.display_name ?? c.sku_id}</p>
                 <p className="text-[14px] text-[#5D6B63]">
-                  OnRecord shows <span className={`font-bold ${(c.sku?.stock_qty ?? 0) < 0 ? "text-red-700" : ""}`}>{c.sku?.stock_qty ?? "?"}</span>
+                  OnRecord shows <span className={`font-bold ${(c.sku?.stock_qty ?? 0) < 0 ? "text-red-700" : ""}`}>{c.sku && typeof c.sku.stock_qty === "number" ? c.sku.stock_qty : "?"}</span>
                   {c.reason === "negative" ? ", which is below zero." : "."}
                 </p>
                 <div className="mt-2 flex gap-2">
@@ -103,7 +103,7 @@ function StockCheckSheet({ onClose }: { onClose: () => void }) {
                     Save
                   </button>
                 </div>
-                {c.sku && c.sku.stock_qty >= 0 ? (
+                {c.sku && typeof c.sku.stock_qty === "number" && c.sku.stock_qty >= 0 ? (
                   <button type="button" className="mt-1 min-h-11 text-[14px] font-bold text-[#2F3D35] underline" onClick={() => void db.stock_checks.delete(c.sku_id)}>
                     The count is right
                   </button>

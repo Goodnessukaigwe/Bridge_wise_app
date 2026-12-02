@@ -41,8 +41,8 @@ export function BusinessForm({
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) {
-      setError("Please type your business name");
+    if (!name.trim() && !phone.trim() && !logo.logo) {
+      setError("Add at least one detail to save.");
       return;
     }
     const b: Business = { name: name.trim(), phone: phone.trim(), ...logo };
@@ -54,7 +54,7 @@ export function BusinessForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3">
+    <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
       <label className="label">
         Business name
         <input
@@ -112,7 +112,7 @@ export function BusinessForm({
         <p className="hint mt-1">Without a logo, your business name is shown instead.</p>
       </div>
       {error ? (
-        <p className="rounded-xl bg-red-50 px-3 py-2 text-[14px] font-semibold text-red-800" role="alert">
+        <p className="rounded-xl bg-[#FEF6DC] px-3 py-2 text-[14px] font-semibold text-[#7A4300]" role="status">
           {error}
         </p>
       ) : null}

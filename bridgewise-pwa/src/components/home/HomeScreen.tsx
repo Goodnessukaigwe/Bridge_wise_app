@@ -15,20 +15,21 @@ import { useMemo } from "react";
 import { CountUp } from "@/components/ui/CountUp";
 import { todayDateKey } from "@/lib/db/dexie";
 import { useDailyStatement, useOrders, useSkus } from "@/lib/db/hooks";
-import { effectiveLowStockThreshold, stockColorFor } from "@/lib/db/transactions";
+import { healthOf, naira, orderAmount, orderLinesText } from "@/lib/stock/model";
 import type { Order } from "@/types/bridgewise";
 
-function naira(amount: number) {
-  return `₦${amount.toLocaleString("en-NG")}`;
+function gross(order: Order): number | null {
+  return orderAmount(order);
 }
 
-function gross(order: Order) {
-  return order.items.reduce((sum, l) => sum + l.unit_selling_price * l.quantity, 0);
+function amountText(order: Order): string {
+  const g = gross(order);
+  return g === null ? "Price not set" : naira(g);
 }
 
 function lines(order: Order) {
-  if (order.items.length === 0) return "Needs a product";
-  return order.items.map((l) => `${l.quantity}× ${l.product_name}`).join(", ");
+  if (order.items.length === 0) return gross(order) === null ? "No items yet" : "Amount only";
+  return orderLinesText(order);
 }
 
 function newest(a: Order, b: Order) {
@@ -100,7 +101,7 @@ export function HomeScreen({
     let out = 0;
     let low = 0;
     for (const sku of skus ?? []) {
-      const c = stockColorFor(sku.stock_qty, effectiveLowStockThreshold(sku));
+      const c = healthOf(sku);
       if (c === "RED") out += 1;
       else if (c === "YELLOW") low += 1;
     }
@@ -110,7 +111,7 @@ export function HomeScreen({
   const sales = statement?.total_sales ?? 0;
   const capital = statement?.protected_capital ?? 0;
   const profit = statement?.net_profit ?? 0;
-  const pendingTotal = pending.reduce((s, o) => s + gross(o), 0);
+  const pendingTotal = pending.reduce((s, o) => s + (gross(o) ?? 0), 0);
 
   const actions: { label: string; Icon: LucideIcon; onClick: () => void; main?: boolean }[] = [
     { label: "New order", Icon: Plus, onClick: onNewOrder, main: true },
@@ -206,7 +207,7 @@ export function HomeScreen({
         <div className="card p-4">
           <div className="mb-1 flex items-center justify-between">
             <h2 className="text-[15px] font-extrabold text-[#0F1A14]">Waiting for payment</h2>
-            {pending.length > 0 ? (
+            {pending.length > 0 && pendingTotal > 0 ? (
               <span className="amount text-[13px] font-extrabold text-[#B9770E]">{naira(pendingTotal)}</span>
             ) : null}
           </div>
@@ -230,7 +231,7 @@ export function HomeScreen({
                         {lines(o)} · {shortDate(o.date_key)}
                       </span>
                     </span>
-                    <span className="amount shrink-0 text-[15px] font-extrabold text-[#B9770E]">{naira(gross(o))}</span>
+                    <span className="amount shrink-0 text-[15px] font-extrabold text-[#B9770E]">{amountText(o)}</span>
                     <ChevronRight className="size-4 shrink-0 text-[#93A098]" aria-hidden />
                   </button>
                 </li>
@@ -274,7 +275,7 @@ export function HomeScreen({
                         {lines(o)} · {shortDate(o.date_key)}
                       </span>
                     </span>
-                    <span className="amount shrink-0 text-[15px] font-extrabold text-[#11674A]">+{naira(gross(o))}</span>
+                    <span className="amount shrink-0 text-[15px] font-extrabold text-[#11674A]">+{amountText(o)}</span>
                   </button>
                 </li>
               ))}

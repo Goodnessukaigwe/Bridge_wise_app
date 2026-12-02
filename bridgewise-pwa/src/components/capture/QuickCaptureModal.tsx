@@ -83,10 +83,9 @@ export function QuickCaptureModal({
   async function save() {
     const raw = text.trim();
     if (!raw) {
-      const message = "Paste a chat, or type something like “Fuel 5k” or “Restocked 20 Ankara”.";
+      // Gentle note, not an error: nothing was typed, so nothing is saved.
       setShowPaste(true);
-      setError(message);
-      showToast("error", message);
+      setError("Add at least one detail to save.");
       return;
     }
     if (busy) return;
@@ -187,7 +186,7 @@ export function QuickCaptureModal({
             </button>
           )}
           {error ? (
-            <p className="rounded-xl bg-red-50 px-3 py-2 text-[14px] font-semibold text-red-800" role="alert">
+            <p className="rounded-xl bg-[#FEF6DC] px-3 py-2 text-[14px] font-semibold text-[#7A4300]" role="status">
               {error}
             </p>
           ) : null}

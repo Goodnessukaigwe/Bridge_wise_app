@@ -8,7 +8,6 @@ import type {
   OrderStatus,
   ParseResult,
   Sku,
-  StockColor,
   SuggestedConfirmStatus,
 } from "@/types/bridgewise";
 import {
@@ -19,18 +18,42 @@ import {
 } from "@/lib/ai/identity";
 import { upsertCustomer } from "@/lib/db/customers";
 import {
+  effectiveLowStockThreshold,
+  isActive,
+  isCounted,
+  isMenu,
+  isMoney,
+  orderAmount,
+  orderCost,
+  safeQty,
+  stockColorFor,
+  stockColorForSku,
+} from "@/lib/stock/model";
+import {
   db,
   type BridgeWiseDB,
   nextOrderId,
   nextTxnId,
-  skuId,
-  toIdToken,
   todayDateKey,
 } from "@/lib/db/dexie";
 
+/**
+ * One line when creating or editing an order. Every field is optional.
+ * No product id means the line is recorded by name and price only.
+ */
+export type OrderLineInput = {
+  product_id?: string;
+  product_name?: string;
+  quantity?: number | null;
+  /** Price typed on the order. `undefined` uses the product's price; `null` is "not set". */
+  unit_price?: number | null;
+};
+
 export type CreatePendingOrderInput = {
-  customer_name: string;
-  items: Array<{ product_id: string; quantity: number }>;
+  customer_name?: string;
+  items?: OrderLineInput[];
+  /** A total typed by the vendor. When set it is the amount of the sale. */
+  total_amount?: number | null;
   delivery_address?: string;
   /** Optional phone as typed; used to match or save the customer. */
   customer_phone?: string;
@@ -49,7 +72,7 @@ export const PENDING_TTL_MS = 72 * 60 * 60 * 1000;
 /** Workspace remount plus this interval call `expireStalePendingOrders`. */
 export const EXPIRE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
-export type CommitAbortReason = "out_of_stock" | "missing_sku" | "empty_items";
+export type CommitAbortReason = "out_of_stock" | "missing_sku" | "empty_items" | "amount_needed";
 
 export type CommitOrderResult =
   | { ok: true; outcome: "committed"; order_id: string }
@@ -101,9 +124,11 @@ export class ConfirmAbortedError extends Error {
     super(
       reason === "missing_sku"
         ? "We could not find that product."
-        : reason === "empty_items"
-          ? "We could not find a product in this chat yet."
-          : "Not enough in stock.",
+        : reason === "amount_needed"
+          ? "Add the amount first."
+          : reason === "empty_items"
+            ? "We could not find a product in this chat yet."
+            : "Not enough in stock.",
     );
     this.name = "ConfirmAbortedError";
     this.reason = reason;
@@ -116,35 +141,7 @@ export function customerNameFromRawText(raw: string, seq: number): string {
   return resolveCustomerIdentity(raw, seq).name;
 }
 
-export function stockColorFor(qty: number, threshold: number): StockColor {
-  if (qty <= 0) return "RED";
-  if (qty <= threshold) return "YELLOW";
-  return "GREEN";
-}
-
-/**
- * Vendor threshold wins when higher. After a restock batch is known,
- * floor is 20% of that qty. Unknown batch keeps the stored threshold (default 4).
- */
-export function effectiveLowStockThreshold(sku: {
-  low_stock_threshold: number;
-  last_restock_qty?: number;
-}): number {
-  const vendor = sku.low_stock_threshold;
-  const batch = sku.last_restock_qty;
-  if (typeof batch === "number" && batch > 0) {
-    return Math.max(vendor, Math.ceil(0.2 * batch));
-  }
-  return vendor;
-}
-
-export function stockColorForSku(
-  sku: Pick<Sku, "stock_qty" | "low_stock_threshold"> & {
-    last_restock_qty?: number;
-  },
-): StockColor {
-  return stockColorFor(sku.stock_qty, effectiveLowStockThreshold(sku));
-}
+export { stockColorFor, effectiveLowStockThreshold, stockColorForSku };
 
 /** Local midnight of `YYYY-MM-DD`, or the stamped `created_at`. */
 export function orderCreatedAt(order: Pick<Order, "date_key" | "created_at">): number {
@@ -225,128 +222,13 @@ export async function sevenDayVelocity(
   return sevenDayVelocityFromOrders(sku_id, orders, now);
 }
 
-export type CreateSkuInput = {
-  name: string;
-  variant: string;
-  unit_cost_price: number;
-  unit_selling_price: number;
-  low_stock_threshold: number;
-  initial_qty: number;
-  product_type?: "reseller" | "maker";
-  batch_cost?: number | null;
-  batch_qty?: number | null;
-};
-
-export type UpdateSkuInput = {
-  sku_id: string;
-  name: string;
-  unit_cost_price: number;
-  unit_selling_price: number;
-  low_stock_threshold: number;
-  product_type?: "reseller" | "maker";
-  batch_cost?: number | null;
-  batch_qty?: number | null;
-};
-
-function assertMoney(value: number, label: string): void {
-  if (!Number.isFinite(value) || value < 0) {
-    throw new Error(`${label} must be 0 or more`);
-  }
-}
+export { createSku, createProduct, updateSku } from "@/lib/db/products";
+export type { CreateSkuInput, CreateProductInput, UpdateSkuInput } from "@/lib/db/products";
 
 function assertPositiveMoney(value: number, label: string): void {
   if (!Number.isFinite(value) || value <= 0) {
     throw new Error(`${label} must be more than 0`);
   }
-}
-
-function assertNonNegativeInt(value: number, label: string): void {
-  if (!Number.isInteger(value) || value < 0) {
-    throw new Error(`${label} must be a whole number of 0 or more`);
-  }
-}
-
-function assertPositiveInt(value: number, label: string): void {
-  if (!Number.isInteger(value) || value < 1) {
-    throw new Error(`${label} must be a whole number of 1 or more`);
-  }
-}
-
-/**
- * Create-time catalog write. Initial qty is allowed here only.
- * Later counts move solely via confirm / return / restock.
- */
-export async function createSku(input: CreateSkuInput): Promise<Sku> {
-  const name = input.name.trim();
-  const variant = input.variant.trim();
-  if (!name) throw new Error("Please type a product name");
-  if (!variant) throw new Error("Please type the type (for example size or colour)");
-  if (!toIdToken(name) || !toIdToken(variant)) {
-    throw new Error("The product name and type need letters or numbers");
-  }
-  assertMoney(input.unit_cost_price, "What it cost you");
-  assertMoney(input.unit_selling_price, "Your selling price");
-  assertNonNegativeInt(input.low_stock_threshold, "Warn me when stock gets to");
-  assertNonNegativeInt(input.initial_qty, "How many you have now");
-
-  const sku_id = skuId(name, variant);
-  const existing = await db.inventory.get(sku_id);
-  if (existing) {
-    throw new Error("You already have this product with this type");
-  }
-
-  const sku: Sku = {
-    sku_id,
-    display_name: name,
-    stock_qty: input.initial_qty,
-    low_stock_threshold: input.low_stock_threshold,
-    unit_cost_price: input.unit_cost_price,
-    unit_selling_price: input.unit_selling_price,
-    status_color: stockColorForSku({
-      stock_qty: input.initial_qty,
-      low_stock_threshold: input.low_stock_threshold,
-    }),
-    ...(input.product_type ? { product_type: input.product_type } : {}),
-    ...(input.batch_cost != null ? { batch_cost: input.batch_cost } : {}),
-    ...(input.batch_qty != null ? { batch_qty: input.batch_qty } : {}),
-  };
-  await db.inventory.add(sku);
-  return sku;
-}
-
-/**
- * Edit catalog fields. Never accepts stock_qty — that would bypass the engine.
- * Recomputes the badge if threshold changed.
- */
-export async function updateSku(input: UpdateSkuInput): Promise<Sku> {
-  const name = input.name.trim();
-  if (!name) throw new Error("Please type a product name");
-  assertMoney(input.unit_cost_price, "What it cost you");
-  assertMoney(input.unit_selling_price, "Your selling price");
-  assertNonNegativeInt(input.low_stock_threshold, "Warn me when stock gets to");
-
-  const existing = await db.inventory.get(input.sku_id);
-  if (!existing) {
-    throw new Error("We could not find that product");
-  }
-
-  const next: Sku = {
-    ...existing,
-    display_name: name,
-    unit_cost_price: input.unit_cost_price,
-    unit_selling_price: input.unit_selling_price,
-    low_stock_threshold: input.low_stock_threshold,
-    status_color: stockColorForSku({
-      stock_qty: existing.stock_qty,
-      low_stock_threshold: input.low_stock_threshold,
-      last_restock_qty: existing.last_restock_qty,
-    }),
-    ...(input.product_type ? { product_type: input.product_type } : { product_type: undefined }),
-    batch_cost: input.batch_cost ?? null,
-    batch_qty: input.batch_qty ?? null,
-  };
-  await db.inventory.put(next);
-  return next;
 }
 
 async function nextOrderSeq(dateKey: string): Promise<number> {
@@ -461,22 +343,30 @@ export async function commitExpense(
 
 export type CommitRestockInput = {
   sku_id: string;
-  qty: number;
-  total_cost: number;
+  /** Blank or 0: no stock added (only the money is recorded). */
+  qty?: number | null;
+  total_cost?: number | null;
   date_key?: string;
   batch_cost?: number;
   batch_qty?: number;
 };
 
 /**
- * Supplier delivery. Adds qty, optional last-cost, RESTOCK ledger, recalc.
- * Never inserts SALE. Missing SKU aborts the whole Dexie transaction.
+ * Supplier delivery for one product or type. Adds qty, records the last cost
+ * and a RESTOCK ledger row. A product that was not counted starts counting from
+ * the quantity. Menu items never need restocking. Never inserts SALE.
  */
 export async function commitRestock(
   input: CommitRestockInput,
 ): Promise<{ txn_id: string; sku_id: string; qty: number }> {
-  assertPositiveInt(input.qty, "How many came in");
-  assertMoney(input.total_cost, "Total you paid");
+  const qty = input.qty ?? 0;
+  if (!Number.isInteger(qty) || qty < 0) {
+    throw new Error("How many came in: use a whole number, 1 or more.");
+  }
+  const totalCost = input.total_cost ?? 0;
+  if (!Number.isFinite(totalCost) || totalCost < 0) {
+    throw new Error("Total you paid: use numbers only, 0 or more.");
+  }
   const dateKey = input.date_key ?? todayDateKey();
 
   return db.transaction(
@@ -484,28 +374,34 @@ export async function commitRestock(
     [db.inventory, db.ledger_entries, db.daily_statements],
     async () => {
       const sku = await db.inventory.get(input.sku_id);
-      if (!sku) {
+      if (!sku || !isActive(sku)) {
         throw new Error("We could not find that product");
       }
+      if (isMenu(sku)) {
+        throw new Error("Menu items are always available, so they do not need new stock.");
+      }
+      if (qty === 0 && totalCost === 0) {
+        return { txn_id: "", sku_id: sku.sku_id, qty: 0 };
+      }
 
-      const nextQty = sku.stock_qty + input.qty;
-      const unitCost =
-        input.total_cost > 0 ? input.total_cost / input.qty : null;
-      const lastCostValid =
-        unitCost !== null && Number.isFinite(unitCost) && unitCost > 0;
-
-      await db.inventory.update(sku.sku_id, {
-        stock_qty: nextQty,
-        last_restock_qty: input.qty,
-        status_color: stockColorForSku({
+      if (qty > 0) {
+        const nextQty = isCounted(sku) ? sku.stock_qty + qty : qty;
+        const unitCost = totalCost > 0 ? totalCost / qty : null;
+        const lastCostValid =
+          unitCost !== null && Number.isFinite(unitCost) && unitCost > 0;
+        await db.inventory.update(sku.sku_id, {
           stock_qty: nextQty,
-          low_stock_threshold: sku.low_stock_threshold,
-          last_restock_qty: input.qty,
-        }),
-        ...(lastCostValid ? { unit_cost_price: unitCost } : {}),
-        ...(input.batch_cost != null ? { batch_cost: input.batch_cost } : {}),
-        ...(input.batch_qty != null ? { batch_qty: input.batch_qty } : {}),
-      });
+          last_restock_qty: qty,
+          status_color: stockColorForSku({
+            stock_qty: nextQty,
+            low_stock_threshold: sku.low_stock_threshold,
+            last_restock_qty: qty,
+          }),
+          ...(lastCostValid ? { unit_cost_price: unitCost } : {}),
+          ...(input.batch_cost != null ? { batch_cost: input.batch_cost } : {}),
+          ...(input.batch_qty != null ? { batch_qty: input.batch_qty } : {}),
+        });
+      }
 
       const txnSeq = await nextLedgerSeq(dateKey, "RESTOCK");
       const txn_id = nextTxnId(dateKey, "RESTOCK", txnSeq);
@@ -513,15 +409,61 @@ export async function commitRestock(
         txn_id,
         date_key: dateKey,
         entry_type: "RESTOCK",
-        gross_amount: input.total_cost,
+        gross_amount: totalCost,
         capital_portion: 0,
         net_profit_portion: 0,
         ref_sku_id: sku.sku_id,
+        created_at: Date.now(),
       });
       await recalculateDailyPocketStatement(dateKey);
-      return { txn_id, sku_id: sku.sku_id, qty: input.qty };
+      return { txn_id, sku_id: sku.sku_id, qty };
     },
   );
+}
+
+/** Order lines from vendor input. A line with no usable product keeps its name and price only. */
+async function buildLines(items: OrderLineInput[]): Promise<OrderLine[]> {
+  const lines: OrderLine[] = [];
+  for (const item of items) {
+    const quantity = item.quantity ?? 1;
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      throw new Error("How many: use a whole number, 1 or more.");
+    }
+    if (item.unit_price != null && (!Number.isFinite(item.unit_price) || item.unit_price < 0)) {
+      throw new Error("Price: use numbers only, 0 or more.");
+    }
+    const sku = item.product_id ? await db.inventory.get(item.product_id) : undefined;
+    if (sku) {
+      lines.push({
+        // A removed product is still named, but no longer linked to stock.
+        product_id: isActive(sku) ? sku.sku_id : "",
+        product_name: sku.display_name,
+        quantity,
+        unit_cost_price: isMoney(sku.unit_cost_price) ? sku.unit_cost_price : null,
+        unit_selling_price:
+          item.unit_price !== undefined
+            ? item.unit_price
+            : isMoney(sku.unit_selling_price)
+              ? sku.unit_selling_price
+              : null,
+      });
+    } else {
+      lines.push({
+        product_id: "",
+        product_name: (item.product_name ?? "").trim() || "Item",
+        quantity,
+        unit_cost_price: null,
+        unit_selling_price: item.unit_price ?? null,
+      });
+    }
+  }
+  return lines;
+}
+
+function checkTotal(total: number | null | undefined): void {
+  if (total != null && (!Number.isFinite(total) || total < 0)) {
+    throw new Error("Total: use numbers only, 0 or more.");
+  }
 }
 
 /**
@@ -530,32 +472,15 @@ export async function commitRestock(
 export async function createPendingOrder(
   input: CreatePendingOrderInput,
 ): Promise<Order> {
-  if (input.items.length === 0) {
-    throw new Error("createPendingOrder requires at least one line");
-  }
-
+  checkTotal(input.total_amount);
   const dateKey = input.date_key ?? todayDateKey();
-  const lines: OrderLine[] = [];
-
-  for (const item of input.items) {
-    const sku = await db.inventory.get(item.product_id);
-    if (!sku) {
-      throw new Error("This product is no longer in your Stock Room");
-    }
-    lines.push({
-      product_id: sku.sku_id,
-      product_name: sku.display_name,
-      quantity: item.quantity,
-      unit_cost_price: sku.unit_cost_price,
-      unit_selling_price: sku.unit_selling_price,
-    });
-  }
+  const lines = await buildLines(input.items ?? []);
 
   return db.transaction("rw", [db.orders, db.customers], async () => {
     const seq = await nextOrderSeq(dateKey);
     const { customer_name, delivery_address } = resolveOrderIdentity(
       seq,
-      input.customer_name,
+      input.customer_name ?? "",
       input.delivery_address ?? "",
       input.raw_text,
     );
@@ -572,6 +497,7 @@ export async function createPendingOrder(
         ? { customer_phone: input.customer_phone.trim() }
         : {}),
       items: lines,
+      ...(input.total_amount != null ? { total_amount: input.total_amount } : {}),
       delivery_address,
       status: "PENDING_INQUIRY",
       ledger_committed: false,
@@ -668,24 +594,13 @@ export async function applyParseToPendingOrder(
       if (order.ledger_committed) return;
       if (order.status !== "PENDING_INQUIRY") return;
 
-      const skus = await db.inventory.toArray();
+      const skus = (await db.inventory.toArray()).filter(isActive);
       const matched = matchParsedItemsToSkus(parsed.items, skus);
       if (matched.length === 0) return;
 
-      const lines: OrderLine[] = [];
-      for (const item of matched) {
-        const sku = await db.inventory.get(item.product_id);
-        if (!sku) {
-          throw new Error("This product is no longer in your Stock Room");
-        }
-        lines.push({
-          product_id: sku.sku_id,
-          product_name: sku.display_name,
-          quantity: item.quantity,
-          unit_cost_price: sku.unit_cost_price,
-          unit_selling_price: sku.unit_selling_price,
-        });
-      }
+      const lines = await buildLines(
+        matched.map((m) => ({ product_id: m.product_id, quantity: m.quantity })),
+      );
 
       const { customer_name, delivery_address } = resolveOrderIdentity(
         order.seq,
@@ -735,7 +650,10 @@ function resolveOrderIdentity(
 /**
  * Confirm Sale. The only path that may deduct stock and book ₦.
  * Idempotent: missing order or ledger_committed → no-op.
- * OOS / missing SKU / empty draft aborts the whole Dexie transaction (no partial deduct).
+ * A counted product that does not have enough aborts the whole Dexie
+ * transaction (no partial deduct). The sale needs an amount: a typed total or
+ * at least one priced line, so a ₦0 sale is never recorded. Lines with no
+ * product, a removed product, a menu item or an uncounted product change no stock.
  */
 export async function commitConfirmedOrder(
   orderId: string,
@@ -755,27 +673,28 @@ export async function commitConfirmedOrder(
         if (order.status !== "PENDING_INQUIRY") {
           return { ok: true, outcome: "noop", reason: "not_pending" };
         }
-        if (order.items.length === 0) {
-          throw new ConfirmAbortedError("empty_items");
+        const gross = orderAmount(order);
+        if (gross === null) {
+          throw new ConfirmAbortedError("amount_needed");
         }
 
-        const needed = new Map<string, { sku: Sku; quantity: number }>();
-        let gross = 0;
-        let capital = 0;
+        const needed = new Map<string, { sku: Sku & { stock_qty: number }; quantity: number }>();
+        const takesStock: boolean[] = [];
 
         for (const line of order.items) {
-          const sku = await db.inventory.get(line.product_id);
-          if (!sku) {
-            throw new ConfirmAbortedError("missing_sku", line.product_id);
+          const sku = line.product_id ? await db.inventory.get(line.product_id) : undefined;
+          if (!sku || !isActive(sku) || !isCounted(sku)) {
+            takesStock.push(false);
+            continue;
           }
+          takesStock.push(true);
+          const quantity = safeQty(line.quantity);
           const current = needed.get(sku.sku_id);
           if (current) {
-            current.quantity += line.quantity;
+            current.quantity += quantity;
           } else {
-            needed.set(sku.sku_id, { sku, quantity: line.quantity });
+            needed.set(sku.sku_id, { sku, quantity });
           }
-          gross += line.unit_selling_price * line.quantity;
-          capital += line.unit_cost_price * line.quantity;
         }
 
         for (const { sku, quantity } of needed.values()) {
@@ -795,6 +714,7 @@ export async function commitConfirmedOrder(
           });
         }
 
+        const capital = orderCost(order);
         const txnSeq = await nextLedgerSeq(order.date_key, "SALE");
         await db.ledger_entries.add({
           txn_id: nextTxnId(order.date_key, "SALE", txnSeq),
@@ -810,6 +730,8 @@ export async function commitConfirmedOrder(
         await db.orders.update(order.order_id, {
           status: "CONFIRMED_SALE",
           ledger_committed: true,
+          // Remember which lines really took stock, so a return gives back exactly that.
+          items: order.items.map((l, i) => ({ ...l, stock_taken: takesStock[i] })),
         });
 
         await recalculateDailyPocketStatement(order.date_key);
@@ -864,86 +786,75 @@ export async function cancelOrArchiveOrder(
 }
 
 /**
- * Restore qty, write RETURN ledger, recalc statement. Skip if already REFUNDED.
+ * Give back exactly what the sale took, write a RETURN ledger row that reverses
+ * the sale's own amounts, recalc the statement. Skip if already REFUNDED.
  */
 export async function processReturn(
   orderId: string,
 ): Promise<ReturnOrderResult> {
-  try {
-    return await db.transaction(
-      "rw",
-      [db.orders, db.inventory, db.ledger_entries, db.daily_statements],
-      async () => {
-        const order = await db.orders.get(orderId);
-        if (!order) {
-          return { ok: true, outcome: "noop", reason: "missing_order" };
-        }
-        if (order.status === "REFUNDED") {
-          return { ok: true, outcome: "noop", reason: "already_refunded" };
-        }
-        if (!order.ledger_committed || order.status !== "CONFIRMED_SALE") {
-          return { ok: true, outcome: "noop", reason: "not_committed" };
-        }
+  return db.transaction(
+    "rw",
+    [db.orders, db.inventory, db.ledger_entries, db.daily_statements],
+    async () => {
+      const order = await db.orders.get(orderId);
+      if (!order) {
+        return { ok: true, outcome: "noop", reason: "missing_order" };
+      }
+      if (order.status === "REFUNDED") {
+        return { ok: true, outcome: "noop", reason: "already_refunded" };
+      }
+      if (!order.ledger_committed || order.status !== "CONFIRMED_SALE") {
+        return { ok: true, outcome: "noop", reason: "not_committed" };
+      }
 
-        const restore = new Map<string, { sku: Sku; quantity: number }>();
-        let gross = 0;
-        let capital = 0;
+      // Reverse what the sale itself booked (it may have used a typed total).
+      const sale = (
+        await db.ledger_entries.where("ref_order_id").equals(order.order_id).toArray()
+      ).find((e) => e.entry_type === "SALE");
+      const gross = sale?.gross_amount ?? orderAmount(order) ?? 0;
+      const capital = sale?.capital_portion ?? orderCost(order);
 
-        for (const line of order.items) {
-          const sku = await db.inventory.get(line.product_id);
-          if (!sku) {
-            throw new ConfirmAbortedError("missing_sku", line.product_id);
-          }
-          const current = restore.get(sku.sku_id);
-          if (current) {
-            current.quantity += line.quantity;
-          } else {
-            restore.set(sku.sku_id, { sku, quantity: line.quantity });
-          }
-          gross += line.unit_selling_price * line.quantity;
-          capital += line.unit_cost_price * line.quantity;
-        }
+      const restore = new Map<string, { sku: Sku & { stock_qty: number }; quantity: number }>();
+      for (const line of order.items) {
+        // Lines from before this field existed all took stock.
+        if (line.stock_taken === false || !line.product_id) continue;
+        const sku = await db.inventory.get(line.product_id);
+        if (!sku || !isActive(sku) || !isCounted(sku)) continue;
+        const quantity = safeQty(line.quantity);
+        const current = restore.get(sku.sku_id);
+        if (current) current.quantity += quantity;
+        else restore.set(sku.sku_id, { sku, quantity });
+      }
 
-        for (const { sku, quantity } of restore.values()) {
-          const nextQty = sku.stock_qty + quantity;
-          await db.inventory.update(sku.sku_id, {
+      for (const { sku, quantity } of restore.values()) {
+        const nextQty = sku.stock_qty + quantity;
+        await db.inventory.update(sku.sku_id, {
+          stock_qty: nextQty,
+          status_color: stockColorForSku({
+            ...sku,
             stock_qty: nextQty,
-            status_color: stockColorForSku({
-              ...sku,
-              stock_qty: nextQty,
-            }),
-          });
-        }
-
-        const txnSeq = await nextLedgerSeq(order.date_key, "RETURN");
-        await db.ledger_entries.add({
-          txn_id: nextTxnId(order.date_key, "RETURN", txnSeq),
-          date_key: order.date_key,
-          ref_order_id: order.order_id,
-          entry_type: "RETURN",
-          gross_amount: gross,
-          capital_portion: capital,
-          net_profit_portion: gross - capital,
+          }),
         });
+      }
 
-        await db.orders.update(order.order_id, { status: "REFUNDED" });
-        await recalculateDailyPocketStatement(order.date_key);
+      const txnSeq = await nextLedgerSeq(order.date_key, "RETURN");
+      await db.ledger_entries.add({
+        txn_id: nextTxnId(order.date_key, "RETURN", txnSeq),
+        date_key: order.date_key,
+        ref_order_id: order.order_id,
+        entry_type: "RETURN",
+        gross_amount: gross,
+        capital_portion: capital,
+        net_profit_portion: gross - capital,
+        created_at: Date.now(),
+      });
 
-        return { ok: true, outcome: "refunded", order_id: order.order_id };
-      },
-    );
-  } catch (error) {
-    const aborted = asConfirmAborted(error);
-    if (aborted?.reason === "missing_sku") {
-      return {
-        ok: false,
-        outcome: "aborted",
-        reason: "missing_sku",
-        sku_id: aborted.sku_id,
-      };
-    }
-    throw error;
-  }
+      await db.orders.update(order.order_id, { status: "REFUNDED" });
+      await recalculateDailyPocketStatement(order.date_key);
+
+      return { ok: true, outcome: "refunded", order_id: order.order_id };
+    },
+  );
 }
 
 /** Statuses that may never be hard-deleted (they carry committed ledger entries). */
@@ -983,8 +894,10 @@ export type UpdatePendingOrderInput = {
   customer_name?: string;
   delivery_address?: string;
   customer_phone?: string;
-  /** Replaces all lines. Prices are copied from the Stock Room, as on create. */
-  items?: Array<{ product_id: string; quantity: number }>;
+  /** Replaces all lines. Prices come from the Stock Room unless typed. May be empty. */
+  items?: OrderLineInput[];
+  /** A typed total. `null` clears it. */
+  total_amount?: number | null;
   payment_signal_detected?: boolean;
   suggested_status?: SuggestedConfirmStatus | null;
 };
@@ -1017,25 +930,8 @@ export async function updatePendingOrder(
         return { ok: true, outcome: "noop", reason: "not_pending" };
       }
 
-      let items = before.items;
-      if (input.items) {
-        if (input.items.length === 0) {
-          throw new Error("An order needs at least one item");
-        }
-        items = [];
-        for (const item of input.items) {
-          assertPositiveInt(item.quantity, "Quantity");
-          const sku = await db.inventory.get(item.product_id);
-          if (!sku) throw new Error("This product is no longer in your Stock Room");
-          items.push({
-            product_id: sku.sku_id,
-            product_name: sku.display_name,
-            quantity: item.quantity,
-            unit_cost_price: sku.unit_cost_price,
-            unit_selling_price: sku.unit_selling_price,
-          });
-        }
-      }
+      checkTotal(input.total_amount);
+      const items = input.items ? await buildLines(input.items) : before.items;
 
       const name = input.customer_name?.trim() || before.customer_name;
       const address =
@@ -1052,6 +948,7 @@ export async function updatePendingOrder(
         items,
         ...(customer ? { customer_id: customer.customer_id } : {}),
         ...(phone ? { customer_phone: phone } : {}),
+        ...(input.total_amount !== undefined ? { total_amount: input.total_amount } : {}),
         ...(input.payment_signal_detected !== undefined
           ? { payment_signal_detected: input.payment_signal_detected }
           : {}),
