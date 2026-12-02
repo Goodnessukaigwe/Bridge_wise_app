@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db/dexie";
 import { ToolExecutor } from "@/lib/agent/executor";
 import { APPROVAL_TOOLS } from "@/lib/agent/toolDefs";
-import { commitConfirmedOrder, createSku } from "@/lib/db/transactions";
+import { commitConfirmedOrder, createPendingOrder, createSku } from "@/lib/db/transactions";
 
 async function seed() {
   const shoes = await createSku({
@@ -70,6 +70,7 @@ describe("tool executor", () => {
         ["log_expense", { amount: 5000, category: "Fuel" }],
         ["create_product", { name: "Bag", cost_price: 1, selling_price: 2, quantity: 3 }],
         ["update_product", { product: "black shoes", selling_price: 1 }],
+        ["remove_product", { product: "black shoes" }],
       ];
       expect(new Set(calls.map((c) => c[0]))).toEqual(APPROVAL_TOOLS);
       for (const [name, args] of calls) {
@@ -347,5 +348,61 @@ describe("tool executor", () => {
       await ex.run("list_products", {});
       expect(await engine()).toBe(before);
     });
+  });
+});
+
+describe("optional fields and product removal through the assistant", () => {
+  beforeEach(async () => {
+    await db.delete();
+    await db.open();
+  });
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  it("removing a product needs approval, hides a used product but keeps old sales", async () => {
+    await seed();
+    const ex = new ToolExecutor();
+    const soldRef = await pendingFor(ex, "ankara", 1);
+    await commitConfirmedOrder(soldRef);
+    const proposal = await ex.run("remove_product", { product: "ankara" });
+    expect(proposal.response.status).toBe("awaiting_vendor_approval");
+    expect((await db.inventory.toArray()).some((s) => s.archived)).toBe(false); // nothing yet
+    const done = await ex.approve(proposal.card!.id);
+    expect(done.response.ok).toBe(true);
+    expect(String(done.response.message)).toBe("Removed. Your past sales are safe.");
+    expect((await db.inventory.toArray()).filter((s) => s.archived)).toHaveLength(1);
+    expect(await db.ledger_entries.count()).toBe(1);
+    // The assistant no longer sees the removed product.
+    const found = await ex.run("get_stock", { product: "ankara" });
+    expect(found.response.found).toBe(false);
+  });
+
+  it("creates a product with only a name, and a menu item with types", async () => {
+    await seed();
+    const ex = new ToolExecutor();
+    const p1 = await ex.run("create_product", { name: "Zobo" });
+    expect((await ex.approve(p1.card!.id)).response.ok).toBe(true);
+    const zobo = (await db.inventory.toArray()).find((s) => s.display_name === "Zobo")!;
+    expect(zobo.stock_qty).toBeNull();
+    expect(zobo.unit_selling_price).toBeNull();
+    const p2 = await ex.run("create_product", {
+      name: "Rice",
+      kind: "menu",
+      types: [{ type: "Small", selling_price: 1500 }, { type: "Large", selling_price: 2500 }],
+    });
+    expect((await ex.approve(p2.card!.id)).response.ok).toBe(true);
+    const rice = (await db.inventory.toArray()).filter((s) => s.product_name === "Rice");
+    expect(rice.map((r) => r.display_name).sort()).toEqual(["Rice (Large)", "Rice (Small)"]);
+    expect(rice.every((r) => r.kind === "menu" && r.stock_qty === null)).toBe(true);
+  });
+
+  it("will not propose marking an order with no amount as sold", async () => {
+    await seed();
+    const ex = new ToolExecutor();
+    const o = await createPendingOrder({ customer_name: "Ada", date_key: "2026-11-16" });
+    const r = await ex.run("confirm_sale", { order_ref: o.order_id });
+    expect(r.response.proposed).toBe(false);
+    expect(r.response.error).toBe("amount_needed");
   });
 });

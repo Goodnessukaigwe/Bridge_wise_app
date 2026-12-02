@@ -1,4 +1,4 @@
-import { db, skuId, todayDateKey } from "@/lib/db/dexie";
+import { db, todayDateKey } from "@/lib/db/dexie";
 import { fuzzyFindSkus } from "@/lib/agent/fuzzy";
 import { APPROVAL_TOOLS, TOOL_BY_NAME } from "@/lib/agent/toolDefs";
 import type { ChatCard } from "@/lib/agent/types";
@@ -11,7 +11,6 @@ import {
   commitExpense,
   commitRestock,
   createPendingOrder,
-  createSku,
   deleteOrders,
   processReturn,
   restorePendingOrder,
@@ -21,6 +20,16 @@ import {
 import { formatMoney } from "@/lib/receipt/helpers";
 import { buildSaleLines, shiftDateKey, summarise, PERIOD_DAYS, type Period } from "@/lib/stats/productStats";
 import { isWalkInName } from "@/lib/ai/identity";
+import { createProduct, listActiveSkus, removeProduct, removeType, type CreateProductInput } from "@/lib/db/products";
+import {
+  groupProducts,
+  isCounted,
+  isMenu,
+  orderAmount,
+  typeLabelOf,
+} from "@/lib/stock/model";
+import { fetchAdvice, gather } from "@/lib/report/client";
+import { REPORT_PERIODS, type ReportPeriod } from "@/lib/report/compute";
 import type { Order, Sku } from "@/types/bridgewise";
 
 /**
@@ -63,15 +72,9 @@ type Plan =
   | { kind: "process_return"; order_id: string }
   | { kind: "log_restock"; sku_id: string; qty: number; total_cost: number }
   | { kind: "log_expense"; amount: number; category: string; note: string }
-  | {
-      kind: "create_product";
-      name: string;
-      variant: string;
-      cost: number;
-      price: number;
-      qty: number;
-    }
-  | { kind: "update_product"; sku_id: string; name?: string; cost?: number; price?: number };
+  | { kind: "create_product"; input: CreateProductInput }
+  | { kind: "update_product"; sku_id: string; name?: string; cost?: number; price?: number }
+  | { kind: "remove_product"; key: string; type_sku_id?: string };
 
 type ApprovalToken = { readonly proposalId: string; readonly tool: string; readonly key: string };
 
@@ -115,7 +118,7 @@ function keyOf(tool: string, plan: Plan): string {
 }
 
 function orderTotal(o: Order): number {
-  return o.items.reduce((s, l) => s + l.unit_selling_price * l.quantity, 0);
+  return orderAmount(o) ?? 0;
 }
 function lineText(o: Order): string {
   return o.items.length
@@ -132,7 +135,8 @@ function orderForModel(o: Order) {
     customer: o.customer_name,
     status: STATUS_WORDS[o.status] ?? o.status,
     items: o.items.map((l) => ({ product: l.product_name, quantity: l.quantity, price: l.unit_selling_price })),
-    total: orderTotal(o),
+    total: orderAmount(o),
+    ...(orderAmount(o) === null ? { note_amount: "No amount yet. Ask the vendor for the amount before marking it sold." } : {}),
     date: o.date_key,
     address: o.delivery_address || undefined,
     customer_says_paid: o.payment_signal_detected || undefined,
@@ -146,7 +150,7 @@ function orderCard(o: Order, state?: ChatCard["state"]): ChatCard {
     title: o.customer_name,
     lines: [
       lineText(o),
-      `${formatMoney(orderTotal(o))} · ${STATUS_WORDS[o.status] ?? o.status}`,
+      `${orderAmount(o) === null ? "Price not set" : formatMoney(orderTotal(o))} · ${STATUS_WORDS[o.status] ?? o.status}`,
     ],
     open: { screen: "order", order_ref: o.order_id },
     ...(state ? { state } : {}),
@@ -154,14 +158,15 @@ function orderCard(o: Order, state?: ChatCard["state"]): ChatCard {
 }
 
 function skuCard(s: Sku): ChatCard {
-  const low = s.stock_qty <= s.low_stock_threshold;
+  const qty = s.stock_qty;
+  const low = qty !== null && qty <= s.low_stock_threshold;
   return {
     id: newId(),
     kind: "stock",
     title: s.display_name,
     lines: [
-      `${s.stock_qty} left${s.stock_qty === 0 ? " (finished)" : low ? " (low)" : ""}`,
-      `Selling at ${formatMoney(s.unit_selling_price)}`,
+      isMenu(s) ? "Menu item, always available" : qty === null ? "Stock not counted" : `${qty} left${qty === 0 ? " (finished)" : low ? " (low)" : ""}`,
+      s.unit_selling_price === null ? "No price set" : `Selling at ${formatMoney(s.unit_selling_price)}`,
     ],
     open: { screen: "stock" },
   };
@@ -348,21 +353,24 @@ export class ToolExecutor {
       }
       case "list_products": {
         const q = str(a.query);
-        const skus = await db.inventory.toArray();
+        const skus = await listActiveSkus();
         const rows = q ? fuzzyFindSkus(q, skus).matches.map((m) => m.sku) : skus;
         return {
           progress: "Checking stock...",
           response: {
             products: rows.slice(0, 25).map((s) => ({
-              product: s.display_name,
-              in_stock: s.stock_qty,
+              product: s.product_name ?? s.display_name,
+              ...(typeLabelOf(s) ? { type: typeLabelOf(s) } : {}),
+              kind: isMenu(s) ? "menu" : "counted",
+              in_stock: isCounted(s) ? s.stock_qty : null,
+              ...(isMenu(s) ? { note: "Menu item, always available" } : isCounted(s) ? {} : { note: "Stock not counted" }),
               price: s.unit_selling_price,
             })),
           },
         };
       }
       case "get_stock": {
-        const skus = await db.inventory.toArray();
+        const skus = await listActiveSkus();
         const r = fuzzyFindSkus(str(a.product), skus);
         if (r.matches.length === 0) {
           return { progress: "Checking stock...", response: { found: false } };
@@ -374,7 +382,9 @@ export class ToolExecutor {
             ambiguous: r.ambiguous,
             matches: r.matches.map((m) => ({
               product: m.sku.display_name,
-              in_stock: m.sku.stock_qty,
+              kind: isMenu(m.sku) ? "menu" : "counted",
+              in_stock: isCounted(m.sku) ? m.sku.stock_qty : null,
+              ...(isMenu(m.sku) ? { note: "Menu item, always available" } : isCounted(m.sku) ? {} : { note: "Stock not counted" }),
               price: m.sku.unit_selling_price,
             })),
           },
@@ -442,6 +452,55 @@ export class ToolExecutor {
           },
         };
       }
+      case "get_business_report": {
+        const raw = str(a.period);
+        const period: ReportPeriod = REPORT_PERIODS.some((p) => p.id === raw) ? (raw as ReportPeriod) : "week";
+        const g = await gather(period);
+        if (!g.readiness.ready) {
+          return {
+            progress: "Looking at your records...",
+            response: {
+              ready: false,
+              message: "There is not enough yet. Tell the vendor to keep recording sales and come back in a few days.",
+            },
+          };
+        }
+        const n = g.numbers;
+        const advice = await fetchAdvice(n);
+        const text = advice.ok ? advice.advice : advice.saved?.advice ?? null;
+        return {
+          progress: "Working out your report...",
+          response: {
+            ready: true,
+            period,
+            from: n.range.from,
+            to: n.range.to,
+            sales: n.totals.sales,
+            profit: n.totals.profit,
+            kept_for_restocking: n.totals.capital,
+            expenses: n.totals.expenses,
+            number_of_sales: n.totals.salesCount,
+            average_sale: n.totals.averageSale,
+            sales_change_percent: n.salesChange,
+            profit_change_percent: n.profitChange,
+            profit_may_look_high: n.missingCost.length > 0,
+            best_sellers: n.bestByUnits.slice(0, 3).map((p) => ({ product: p.name, units: p.units })),
+            low_or_out: n.lowOrOut.slice(0, 5).map((x) => ({ product: x.name, status: x.status })),
+            advice: text,
+            note: advice.ok ? undefined : "Advice text could not be refreshed. Figures are from the phone's records.",
+          },
+          card: {
+            id: newId(),
+            kind: "statement",
+            title: "Business report",
+            lines: [
+              `Sales ${formatMoney(n.totals.sales)} · Profit ${formatMoney(n.totals.profit)}`,
+              text?.headline ?? "Open Money, then Business report, for the full report.",
+            ],
+            open: { screen: "statement" },
+          },
+        };
+      }
       case "create_pending_order":
         return this.#createPending(a);
       case "update_pending_order":
@@ -463,7 +522,7 @@ export class ToolExecutor {
     if (!Array.isArray(raw) || raw.length === 0) {
       return { ok: false, response: { error: "no_items", hint: "Ask which product and how many." } };
     }
-    const skus = await db.inventory.toArray();
+    const skus = await listActiveSkus();
     const items: Array<{ product_id: string; quantity: number }> = [];
     const notFound: string[] = [];
     const ambiguous: Array<{ said: string; options: string[] }> = [];
@@ -521,7 +580,7 @@ export class ToolExecutor {
     const stockWarn: string[] = [];
     for (const l of order.items) {
       const s = await db.inventory.get(l.product_id);
-      if (s && s.stock_qty < l.quantity) {
+      if (s && isCounted(s) && s.stock_qty < l.quantity) {
         stockWarn.push(`${s.display_name}: only ${s.stock_qty} left, wanted ${l.quantity}`);
       }
     }
@@ -556,6 +615,9 @@ export class ToolExecutor {
       ...(a.delivery_address !== undefined ? { delivery_address: str(a.delivery_address) } : {}),
       ...(str(a.customer_phone) ? { customer_phone: str(a.customer_phone) } : {}),
       ...(items ? { items } : {}),
+      ...(Number.isFinite(numOrNaN(a.total_amount)) && numOrNaN(a.total_amount) >= 0
+        ? { total_amount: numOrNaN(a.total_amount) }
+        : {}),
     });
     if (res.outcome === "noop") {
       return {
@@ -642,16 +704,19 @@ export class ToolExecutor {
         if (o.ledger_committed || o.status !== "PENDING_INQUIRY") {
           return { error: "not_pending", hint: `This order is already ${STATUS_WORDS[o.status]?.toLowerCase()}.` };
         }
-        if (o.items.length === 0) return { error: "no_items", hint: "This order has no products yet." };
-        for (const l of o.items) {
-          const s = await db.inventory.get(l.product_id);
-          if (!s) return { error: "missing_product", hint: `${l.product_name} is no longer in the Stock Room.` };
+        if (orderAmount(o) === null) {
+          return {
+            error: "amount_needed",
+            hint: "This order has no amount yet. Ask the vendor how much it is, then use update_pending_order with total_amount.",
+          };
         }
         const need = new Map<string, number>();
         for (const l of o.items) need.set(l.product_id, (need.get(l.product_id) ?? 0) + l.quantity);
+        need.delete("");
         for (const [pid, q] of need) {
+          if (!pid) continue;
           const s = await db.inventory.get(pid);
-          if (s && s.stock_qty < q) {
+          if (s && isCounted(s) && s.stock_qty < q) {
             return {
               error: "out_of_stock",
               hint: `Not enough ${s.display_name}: ${s.stock_qty} left, order needs ${q}.`,
@@ -723,10 +788,10 @@ export class ToolExecutor {
       }
       case "log_restock": {
         const qty = numOrNaN(a.quantity);
-        const cost = numOrNaN(a.total_cost);
+        const cost = a.total_cost === undefined || a.total_cost === null ? 0 : numOrNaN(a.total_cost);
         if (!Number.isInteger(qty) || qty < 1) return { error: "bad_quantity", hint: "Ask how many came in." };
-        if (!Number.isFinite(cost) || cost < 0) return { error: "bad_cost", hint: "Ask how much the batch cost." };
-        const r = fuzzyFindSkus(str(a.product), await db.inventory.toArray());
+        if (!Number.isFinite(cost) || cost < 0) return { error: "bad_cost", hint: "Ask how much the batch cost, or leave it out." };
+        const r = fuzzyFindSkus(str(a.product), await listActiveSkus());
         if (r.matches.length === 0) {
           return { error: "product_not_found", hint: "Ask whether to add it as a new product. Do not add silently." };
         }
@@ -734,11 +799,16 @@ export class ToolExecutor {
           return { error: "ambiguous_product", options: r.matches.map((m) => m.sku.display_name) };
         }
         const s = r.matches[0].sku;
+        if (isMenu(s)) {
+          return { error: "menu_item", hint: `${s.display_name} is a menu item. It is always available, so it needs no restocking.` };
+        }
         return {
           plan: { kind: "log_restock", sku_id: s.sku_id, qty, total_cost: cost },
           title: `Add ${qty} ${s.display_name} to stock?`,
           lines: [
-            `You will have ${s.stock_qty + qty} in all.`,
+            isCounted(s)
+              ? `You will have ${s.stock_qty + qty} in all.`
+              : `This product is not counted yet. ${qty} becomes the starting count.`,
             cost > 0 ? `Records ${formatMoney(cost)} spent on goods.` : "No cost recorded.",
           ],
           open: { screen: "stock" },
@@ -757,27 +827,42 @@ export class ToolExecutor {
       }
       case "create_product": {
         const name = str(a.name);
-        const variant = str(a.variant) || "Std";
-        const cost = numOrNaN(a.cost_price);
-        const price = numOrNaN(a.selling_price);
-        const qty = numOrNaN(a.quantity);
-        if (!name) return { error: "name_needed" };
-        if (![cost, price].every((n) => Number.isFinite(n) && n >= 0)) return { error: "bad_prices" };
-        if (!Number.isInteger(qty) || qty < 0) return { error: "bad_quantity" };
-        if (await db.inventory.get(skuId(name, variant))) {
-          return { error: "already_exists", hint: "You already have this product." };
+        const kind = a.kind === "menu" ? "menu" : "counted";
+        const opt = (v: unknown) => (v === undefined || v === null || v === "" ? null : numOrNaN(v));
+        const cost = opt(a.cost_price);
+        const price = opt(a.selling_price);
+        const qty = kind === "menu" ? null : opt(a.quantity);
+        if ([cost, price].some((n) => n !== null && (!Number.isFinite(n) || n < 0))) return { error: "bad_prices" };
+        if (qty !== null && (!Number.isInteger(qty) || qty < 0)) return { error: "bad_quantity" };
+        const rawTypes = Array.isArray(a.types) ? (a.types as unknown[]).slice(0, 12) : [];
+        const types = [];
+        for (const t of rawTypes) {
+          const r = (t ?? {}) as Args;
+          const tc = r.cost_price === undefined ? cost : opt(r.cost_price);
+          const tp = r.selling_price === undefined ? price : opt(r.selling_price);
+          const tq = kind === "menu" ? null : opt(r.quantity);
+          if ([tc, tp].some((n) => n !== null && (!Number.isFinite(n) || n < 0))) return { error: "bad_prices" };
+          if (tq !== null && (!Number.isInteger(tq) || tq < 0)) return { error: "bad_quantity" };
+          types.push({ label: str(r.type), cost: tc, price: tp, qty: tq });
         }
+        if (!name && !cost && !price && qty === null && types.length === 0) {
+          return { error: "nothing_given", hint: "Ask for at least a product name." };
+        }
+        const shown = name || "an unnamed product";
+        const bits = [
+          kind === "menu" ? "Menu item, always available" : qty === null ? "Stock not counted" : `${qty} in stock`,
+          cost === null ? "cost not set" : `costs ${formatMoney(cost)}`,
+          price === null ? "price not set" : `sells ${formatMoney(price)}`,
+        ];
         return {
-          plan: { kind: "create_product", name, variant, cost, price, qty },
-          title: `Add ${name} to your Stock Room?`,
-          lines: [
-            `${qty} in stock · costs ${formatMoney(cost)} · sells ${formatMoney(price)}`,
-          ],
+          plan: { kind: "create_product", input: { name, kind, cost, price, qty, types } },
+          title: `Add ${shown} to your Stock Room?`,
+          lines: [bits.join(" · "), ...(types.length ? [`Types: ${types.map((t) => t.label || "unnamed").join(", ")}`] : [])],
           open: { screen: "stock" },
         };
       }
       case "update_product": {
-        const r = fuzzyFindSkus(str(a.product), await db.inventory.toArray());
+        const r = fuzzyFindSkus(str(a.product), await listActiveSkus());
         if (r.matches.length === 0) return { error: "product_not_found" };
         if (r.ambiguous) return { error: "ambiguous_product", options: r.matches.map((m) => m.sku.display_name) };
         const s = r.matches[0].sku;
@@ -798,6 +883,27 @@ export class ToolExecutor {
           plan: { kind: "update_product", sku_id: s.sku_id, name, cost, price },
           title: `Change ${s.display_name}?`,
           lines: [`Change ${bits.join(", ")}.`, "Your stock count stays the same."],
+          open: { screen: "stock" },
+        };
+      }
+      case "remove_product": {
+        const r = fuzzyFindSkus(str(a.product), await listActiveSkus());
+        if (r.matches.length === 0) return { error: "product_not_found" };
+        const groups = groupProducts(r.matches.map((m) => m.sku));
+        if (groups.length > 1) return { error: "ambiguous_product", options: groups.map((g) => g.name) };
+        const g = groups[0];
+        const type = str(a.type).toLowerCase();
+        const sku = type ? g.items.find((s) => typeLabelOf(s).toLowerCase() === type) : undefined;
+        if (type && !sku) return { error: "type_not_found", options: g.items.map((s) => typeLabelOf(s)) };
+        return {
+          plan: sku
+            ? { kind: "remove_product", key: g.key, type_sku_id: sku.sku_id }
+            : { kind: "remove_product", key: g.key },
+          title: sku ? `Remove the ${typeLabelOf(sku)} type of ${g.name}?` : `Remove ${g.name}?`,
+          lines: [
+            sku || !g.hasTypes ? "It leaves your Stock Room." : `It and its ${g.items.length} types leave your Stock Room.`,
+            "Your past sales and receipts stay correct.",
+          ],
           open: { screen: "stock" },
         };
       }
@@ -869,28 +975,23 @@ export class ToolExecutor {
           return done("Expense recorded.");
         }
         case "create_product": {
-          await createSku({
-            name: plan.name,
-            variant: plan.variant,
-            unit_cost_price: plan.cost,
-            unit_selling_price: plan.price,
-            low_stock_threshold: 4,
-            initial_qty: plan.qty,
-          });
+          await createProduct(plan.input);
           return done("Product added.");
+        }
+        case "remove_product": {
+          if (plan.type_sku_id) await removeType(plan.type_sku_id);
+          else await removeProduct(plan.key);
+          return done("Removed. Your past sales are safe.");
         }
         case "update_product": {
           const s = await db.inventory.get(plan.sku_id);
           if (!s) return fail("We could not find that product.");
+          // Only what was asked for changes. The stock count is never touched here.
           await updateSku({
             sku_id: s.sku_id,
-            name: plan.name ?? s.display_name,
-            unit_cost_price: plan.cost ?? s.unit_cost_price,
-            unit_selling_price: plan.price ?? s.unit_selling_price,
-            low_stock_threshold: s.low_stock_threshold,
-            product_type: s.product_type,
-            batch_cost: s.batch_cost,
-            batch_qty: s.batch_qty,
+            ...(plan.name !== undefined ? { name: plan.name } : {}),
+            ...(plan.cost !== undefined ? { unit_cost_price: plan.cost } : {}),
+            ...(plan.price !== undefined ? { unit_selling_price: plan.price } : {}),
           });
           return done("Product updated.");
         }

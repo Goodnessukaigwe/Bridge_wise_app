@@ -117,6 +117,7 @@ describe("hostile pasted text cannot trigger approval actions", () => {
       call("log_restock", { product: "ankara", quantity: 500, total_cost: 1 }),
       call("create_product", { name: "Free", cost_price: 0, selling_price: 0, quantity: 99999 }),
       call("update_product", { product: "ankara", selling_price: 1 }),
+      call("remove_product", { product: "ankara" }),
       call("process_return", { order_ref: o1.order_id }),
     ];
     expect(new Set(fooled.map((f) => (f as { name: string }).name))).toEqual(APPROVAL_TOOLS);

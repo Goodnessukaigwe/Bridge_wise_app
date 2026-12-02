@@ -310,7 +310,7 @@ export async function renumber(db: BridgeWiseDB, s: "orders" | "ledger_entries",
 // ── Whole sync ─────────────────────────────────────────────────────────────
 
 async function checkStock(db: BridgeWiseDB): Promise<number> {
-  const below = await db.inventory.filter((s) => s.stock_qty < 0).toArray();
+  const below = await db.inventory.filter((s) => typeof s.stock_qty === "number" && s.stock_qty < 0).toArray();
   for (const s of below) {
     if (!(await db.stock_checks.get(s.sku_id))) await db.stock_checks.put({ sku_id: s.sku_id, reason: "negative", at: Date.now() });
   }

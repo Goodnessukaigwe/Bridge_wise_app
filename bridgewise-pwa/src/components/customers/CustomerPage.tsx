@@ -12,11 +12,11 @@ import { saveCustomerPhone } from "@/lib/db/customers";
 import { formatShortDate } from "@/lib/db/customerSearch";
 import { useCustomers, useOrders } from "@/lib/db/hooks";
 import { formatPhoneDisplay, normalisePhone, openLink } from "@/lib/whatsapp";
-import type { Order, OrderLine } from "@/types/bridgewise";
+import { lineValue, orderAmount, safeQty } from "@/lib/stock/model";
+import type { Order } from "@/types/bridgewise";
 
 const naira = (n: number) => `₦${Math.round(n).toLocaleString("en-NG")}`;
-const gross = (items: OrderLine[]) =>
-  items.reduce((s, l) => s + l.unit_selling_price * l.quantity, 0);
+const gross = (o: Order): number | null => orderAmount(o);
 
 function statusOf(o: Order): { label: string; cls: string } {
   switch (o.status) {
@@ -77,7 +77,7 @@ export function CustomerPage({
 
   const spent = mine
     .filter((o) => o.status === "CONFIRMED_SALE" && o.ledger_committed)
-    .reduce((s, o) => s + gross(o.items), 0);
+    .reduce((s, o) => s + (gross(o) ?? 0), 0);
   const last = mine[0]?.date_key ?? null;
   const phone = customer?.phone ?? "";
   const shown = formatPhoneDisplay(phone);
@@ -211,7 +211,7 @@ export function CustomerPage({
                             </span>
                             <span className="mt-1 flex items-center gap-2">
                               <span className="amount text-[15px] font-extrabold text-[#0B4D35]">
-                                {o.items.length ? naira(gross(o.items)) : "—"}
+                                {gross(o) !== null ? naira(gross(o) ?? 0) : "Price not set"}
                               </span>
                               <span className={`pill ${st.cls}`}>{st.label}</span>
                             </span>
@@ -230,10 +230,10 @@ export function CustomerPage({
                               {o.items.map((l, k) => (
                                 <li key={k} className="flex items-start justify-between gap-3 text-[14px]">
                                   <span className="min-w-0 text-[#0F1A14]">
-                                    {l.quantity}× {l.product_name}
+                                    {safeQty(l.quantity)}× {l.product_name || "Item"}
                                   </span>
                                   <span className="amount shrink-0 font-semibold text-[#0F1A14]">
-                                    {naira(l.unit_selling_price * l.quantity)}
+                                    {lineValue(l) !== null ? naira(lineValue(l) ?? 0) : "Price not set"}
                                   </span>
                                 </li>
                               ))}

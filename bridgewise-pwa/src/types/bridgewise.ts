@@ -39,31 +39,54 @@ export type StockColor = "GREEN" | "YELLOW" | "RED";
 
 export type LedgerEntryType = "SALE" | "EXPENSE" | "RESTOCK" | "RETURN";
 
+/**
+ * One line of an order. `product_id` is empty when the line was typed by name
+ * only (no matched product). A price or cost of `null` means "not set".
+ */
 export interface OrderLine {
   product_id: string;
   product_name: string;
   quantity: number;
-  unit_cost_price: number;
-  unit_selling_price: number;
+  unit_cost_price: number | null;
+  unit_selling_price: number | null;
+  /** Set by Confirm Sale: whether this line took stock. Missing on older sales (they did). */
+  stock_taken?: boolean;
 }
 
 export type ProductType = "reseller" | "maker";
+
+/** `counted` products have a stock count. `menu` items are always available. */
+export type SkuKind = "counted" | "menu";
 
 export interface Sku {
   /** Sync bookkeeping, set by the outbox middleware, never by app code. */
   _sync?: SyncMeta;
   sku_id: string;
+  /** Full name shown everywhere, e.g. "Chanel bag (Black)" for a type. */
   display_name: string;
-  stock_qty: number;
+  /** `null` means the stock is not counted (no deductions, no badge, never blocks a sale). */
+  stock_qty: number | null;
   low_stock_threshold: number;
-  unit_cost_price: number;
-  unit_selling_price: number;
+  /** `null` means not set. */
+  unit_cost_price: number | null;
+  unit_selling_price: number | null;
+  /** Kept for the index. Only meaningful for counted products (see `healthOf`). */
   status_color: StockColor;
   /** Last restock batch size. Drives the 20% low-stock floor when set. */
   last_restock_qty?: number;
   product_type?: ProductType;
   batch_cost?: number | null;
   batch_qty?: number | null;
+  /** Missing means `counted`. */
+  kind?: SkuKind;
+  /** Links the types of one product. Missing means a single, ungrouped record. */
+  group_id?: string;
+  /** The product name without the type, e.g. "Chanel bag". Set with `group_id`. */
+  product_name?: string;
+  /** e.g. "Black". Set with `group_id`. */
+  type_label?: string;
+  /** Removed by the vendor but kept because past orders or ledger entries use it. */
+  archived?: boolean;
 }
 
 export interface LedgerEntry {
@@ -128,6 +151,8 @@ export interface Order {
   customer_id?: string;
   /** Phone given when the order was created (as typed). Optional, not indexed. */
   customer_phone?: string;
+  /** Total the vendor typed. When set it is the amount of the sale. Optional, not indexed. */
+  total_amount?: number | null;
 }
 
 /** Later Supabase jobs can reuse `kind`; Phase 14 only enqueues `parse`. */

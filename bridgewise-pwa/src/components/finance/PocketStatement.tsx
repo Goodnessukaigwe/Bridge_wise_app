@@ -1,13 +1,16 @@
 "use client";
 
-import { ArrowLeft, ChevronRight, Lock, PiggyBank, Wallet } from "lucide-react";
+import { ArrowLeft, ChevronRight, FileText, Lock, PiggyBank, TriangleAlert, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ProductGrowth } from "@/components/finance/ProductGrowth";
 import { CountUp } from "@/components/ui/CountUp";
 import { EmptyState, PurseArt } from "@/components/ui/Illustrations";
 import { todayDateKey } from "@/lib/db/dexie";
-import { useDailyLedger, useDailyStatement, useOrders } from "@/lib/db/hooks";
+import { useDailyLedger, useDailyStatement, useOrders, useSkus } from "@/lib/db/hooks";
+import { ReportScreen } from "@/components/report/ReportScreen";
+import { buildSaleLines } from "@/lib/stats/productStats";
+import { isMoney, safeQty } from "@/lib/stock/model";
 import type { DailyStatement, LedgerEntry, Order } from "@/types/bridgewise";
 
 type DrillView = "sales" | "capital" | "profit" | null;
@@ -127,7 +130,7 @@ function CapitalDrillDown({
   const byProduct = useMemo(() => {
     const map = new Map<
       string,
-      { name: string; qty: number; unitCost: number; total: number }
+      { name: string; qty: number; unitCost: number | null; total: number }
     >();
     for (const entry of sales) {
       if (!entry.ref_order_id) continue;
@@ -136,15 +139,15 @@ function CapitalDrillDown({
       for (const item of order.items) {
         const key = item.product_id || item.product_name;
         const existing = map.get(key);
-        const cost = item.unit_cost_price * item.quantity;
+        const cost = isMoney(item.unit_cost_price) ? item.unit_cost_price * safeQty(item.quantity) : 0;
         if (existing) {
-          existing.qty += item.quantity;
+          existing.qty += safeQty(item.quantity);
           existing.total += cost;
         } else {
           map.set(key, {
-            name: item.product_name,
-            qty: item.quantity,
-            unitCost: item.unit_cost_price,
+            name: item.product_name || "Item",
+            qty: safeQty(item.quantity),
+            unitCost: isMoney(item.unit_cost_price) ? item.unit_cost_price : null,
             total: cost,
           });
         }
@@ -181,7 +184,8 @@ function CapitalDrillDown({
                 <div>
                   <p className="text-[16px] font-bold text-[#0F1A14]">{p.name}</p>
                   <p className="text-[13px] text-[#5D6B63]">
-                    {p.qty} sold × {formatNaira(p.unitCost)} each
+                    {p.qty} sold ×{" "}
+                    {p.unitCost !== null ? `${formatNaira(p.unitCost)} each` : "cost not set"}
                   </p>
                 </div>
                 <p className="amount text-[16px] font-extrabold text-[#0F1A14]">
@@ -281,12 +285,53 @@ const DRILL_TITLES: Record<NonNullable<DrillView>, string> = {
   profit: "Your profit today",
 };
 
-export function PocketStatement() {
+/** Tappable note when today's sales include items with no cost price. */
+function MissingCostNote({
+  names,
+  onGoStock,
+}: {
+  names: string[];
+  onGoStock?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  if (names.length === 0) return null;
+  return (
+    <div className="rounded-2xl bg-[#FFF1D9] px-4 py-3 text-[#7A4300]">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="flex w-full items-start gap-2 text-left text-[13.5px] font-semibold leading-snug"
+      >
+        <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        Some items have no cost price, so your profit may look higher than it really is.
+      </button>
+      {open ? (
+        <div className="mt-2 text-[13.5px]">
+          <ul className="list-disc pl-6">
+            {names.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+          {onGoStock ? (
+            <button type="button" onClick={onGoStock} className="mt-2 font-extrabold underline underline-offset-2">
+              Open Stock to set the cost
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function PocketStatement({ onGoStock }: { onGoStock?: () => void } = {}) {
   const today = todayDateKey();
   const statement = useDailyStatement(today);
   const ledger = useDailyLedger(today);
   const orders = useOrders();
+  const skus = useSkus();
   const [activeView, setActiveView] = useState<DrillView>(null);
+  const [reportOpen, setReportOpen] = useState(false);
 
   if (statement === undefined || ledger === undefined || orders === undefined) {
     return (
@@ -301,6 +346,13 @@ export function PocketStatement() {
   const capital = statement?.protected_capital ?? 0;
   const profit = statement?.net_profit ?? 0;
   const expenses = statement?.total_expenses ?? 0;
+  const missingCost = [
+    ...new Set(
+      buildSaleLines(ledger, orders, skus ?? [])
+        .filter((l) => l.costMissing)
+        .map((l) => l.name),
+    ),
+  ];
   const emptyDay =
     sales === 0 && capital === 0 && profit === 0 && expenses === 0;
 
@@ -336,9 +388,19 @@ export function PocketStatement() {
 
   return (
     <section className="flex min-h-full flex-col gap-3 px-4 pb-8 pt-2">
-      <div>
-        <h1 className="page-title">Money</h1>
-        <p className="page-sub">{formatHumanDate(today)}</p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="page-title">Money</h1>
+          <p className="page-sub">{formatHumanDate(today)}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setReportOpen(true)}
+          className="btn btn-secondary !min-h-10 shrink-0 !rounded-xl !px-3 text-[13px]"
+        >
+          <FileText className="size-4" aria-hidden />
+          Business report
+        </button>
       </div>
 
       <button
@@ -398,6 +460,7 @@ export function PocketStatement() {
           </button>
         ))}
       </div>
+      <MissingCostNote names={missingCost} onGoStock={onGoStock} />
       {expenses > 0 ? (
         <p className="text-center text-[13.5px] font-medium text-[#5D6B63]">
           Profit is after {formatNaira(expenses)} you spent today
@@ -405,6 +468,8 @@ export function PocketStatement() {
       ) : null}
 
       <ProductGrowth />
+
+      {reportOpen ? <ReportScreen onClose={() => setReportOpen(false)} onGoStock={onGoStock} /> : null}
 
       {/* Drill-down slide panel (fixed overlay) */}
       <div

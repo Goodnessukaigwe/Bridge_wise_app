@@ -5,9 +5,10 @@ import { db } from "@/lib/db/dexie";
 
 const canUseIdb = typeof indexedDB !== "undefined";
 
+/** Products the vendor can see. Removed products (kept only for old records) are left out. */
 export function useSkus() {
   return useLiveQuery(
-    () => (canUseIdb ? db.inventory.toArray() : []),
+    () => (canUseIdb ? db.inventory.filter((s) => !s.archived).toArray() : []),
     [],
   );
 }

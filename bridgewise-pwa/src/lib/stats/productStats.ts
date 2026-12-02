@@ -1,4 +1,5 @@
-import type { LedgerEntry, Order } from "@/types/bridgewise";
+import { groupKey, isMoney, lineValue, productNameOf, safeQty, typeLabelOf } from "@/lib/stock/model";
+import type { LedgerEntry, Order, Sku } from "@/types/bridgewise";
 
 /** Read-only maths for "How your products are doing". No writes, no new stores. */
 
@@ -12,14 +13,22 @@ export const PERIOD_DAYS: Record<Period, number> = {
 
 export type SaleLine = {
   dateKey: string;
+  /** The product (group key when the product has types). */
   productId: string;
+  /** The product name, without the type. */
   name: string;
+  /** The type, e.g. "Black", when the product has types. */
+  typeLabel: string;
   qty: number;
   revenue: number;
   profit: number;
+  /** The line had no cost price, so profit may look higher than it really is. */
+  costMissing: boolean;
 };
 
 export type Bar = { label: string; value: number; highlight: boolean };
+
+export type TypeRow = { label: string; units: number; revenue: number; profit: number };
 
 export type ProductRow = {
   productId: string;
@@ -29,6 +38,8 @@ export type ProductRow = {
   profit: number;
   prevUnits: number;
   trend: number[];
+  /** Per-type totals, only for products that have types. */
+  types: TypeRow[];
 };
 
 export type Summary = {
@@ -39,6 +50,8 @@ export type Summary = {
   bestSeller: ProductRow | null;
   topProfit: ProductRow | null;
   bars: Bar[];
+  /** Names of products sold in this period with no cost price. */
+  missingCost: string[];
 };
 
 function toDate(key: string): Date {
@@ -59,28 +72,65 @@ export function shiftDateKey(key: string, days: number): string {
   return toKey(d);
 }
 
-/** Sold orders only (returns are excluded), dated by the sale's ledger entry. */
+/**
+ * Sold orders only (returns are excluded), dated by the sale's ledger entry.
+ * The ledger entry's amount is the truth: when a total was typed, or some
+ * prices were not set, it is shared across the lines so the totals match the
+ * ledger exactly. Pass `skus` to group types under their product.
+ */
 export function buildSaleLines(
   entries: LedgerEntry[],
   orders: Order[],
+  skus: Sku[] = [],
 ): SaleLine[] {
   const byId = new Map(orders.map((o) => [o.order_id, o]));
+  const bySku = new Map(skus.map((s) => [s.sku_id, s]));
   const lines: SaleLine[] = [];
   for (const entry of entries) {
     if (entry.entry_type !== "SALE" || !entry.ref_order_id) continue;
     const order = byId.get(entry.ref_order_id);
     if (!order || order.status !== "CONFIRMED_SALE") continue;
-    for (const item of order.items) {
-      const revenue = item.unit_selling_price * item.quantity;
+    const gross = entry.gross_amount;
+
+    if (order.items.length === 0) {
       lines.push({
         dateKey: entry.date_key,
-        productId: item.product_id || item.product_name,
-        name: item.product_name,
-        qty: item.quantity,
-        revenue,
-        profit: revenue - item.unit_cost_price * item.quantity,
+        productId: "other-sales",
+        name: "Other sales",
+        typeLabel: "",
+        qty: 0,
+        revenue: gross,
+        profit: gross,
+        costMissing: false,
       });
+      continue;
     }
+
+    const values = order.items.map((l) => lineValue(l));
+    const priced = values.reduce<number>((sum, v) => sum + (v ?? 0), 0);
+    // The ledger amount wins when it is real; a missing or zero one falls back to the lines.
+    const exact = !(gross > 0) || (values.every((v) => v !== null) && Math.abs(priced - gross) < 0.5);
+    const weights = order.items.map((l, i) =>
+      priced > 0 ? (values[i] ?? 0) : safeQty(l.quantity),
+    );
+    const weightSum = weights.reduce((a, b) => a + b, 0) || 1;
+
+    order.items.forEach((item, i) => {
+      const revenue = exact ? (values[i] ?? 0) : (gross * weights[i]) / weightSum;
+      const cost = isMoney(item.unit_cost_price) ? item.unit_cost_price * safeQty(item.quantity) : 0;
+      const sku = item.product_id ? bySku.get(item.product_id) : undefined;
+      const name = sku ? productNameOf(sku) : item.product_name || "Item";
+      lines.push({
+        dateKey: entry.date_key,
+        productId: sku ? groupKey(sku) : item.product_id || item.product_name || "item",
+        name,
+        typeLabel: sku ? typeLabelOf(sku) : "",
+        qty: safeQty(item.quantity),
+        revenue,
+        profit: revenue - cost,
+        costMissing: !isMoney(item.unit_cost_price),
+      });
+    });
   }
   return lines;
 }
@@ -153,6 +203,7 @@ export function summarise(
   let revenue = 0;
   let prevRevenue = 0;
   let units = 0;
+  const missing: string[] = [];
 
   for (const l of lines) {
     const cur = inRange(l.dateKey, from, today);
@@ -168,6 +219,7 @@ export function summarise(
         profit: 0,
         prevUnits: 0,
         trend: [],
+        types: [],
       };
       rows.set(l.productId, row);
     }
@@ -177,6 +229,17 @@ export function summarise(
       row.profit += l.profit;
       revenue += l.revenue;
       units += l.qty;
+      if (l.costMissing && !missing.includes(l.name)) missing.push(l.name);
+      if (l.typeLabel) {
+        let t = row.types.find((x) => x.label === l.typeLabel);
+        if (!t) {
+          t = { label: l.typeLabel, units: 0, revenue: 0, profit: 0 };
+          row.types.push(t);
+        }
+        t.units += l.qty;
+        t.revenue += l.revenue;
+        t.profit += l.profit;
+      }
     } else {
       row.prevUnits += l.qty;
       prevRevenue += l.revenue;
@@ -185,7 +248,7 @@ export function summarise(
 
   const trendLen = trendDays(period);
   const ranked = [...rows.values()]
-    .filter((r) => r.units > 0)
+    .filter((r) => r.units > 0 || r.revenue > 0)
     .sort((a, b) => b.revenue - a.revenue || a.name.localeCompare(b.name));
   for (const r of ranked) {
     r.trend = dailySeries(
@@ -196,8 +259,9 @@ export function summarise(
   }
 
   const bestSeller =
-    [...ranked].sort((a, b) => b.units - a.units || b.revenue - a.revenue)[0] ??
-    null;
+    [...ranked]
+      .filter((r) => r.units > 0)
+      .sort((a, b) => b.units - a.units || b.revenue - a.revenue)[0] ?? null;
   const topProfit = [...ranked].sort((a, b) => b.profit - a.profit)[0] ?? null;
 
   return {
@@ -208,6 +272,7 @@ export function summarise(
     bestSeller,
     topProfit,
     bars: buildBars(lines, period, today),
+    missingCost: missing,
   };
 }
 

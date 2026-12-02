@@ -9,8 +9,8 @@ import type { ServerStore } from "@/lib/server/store";
 export const GLOBAL_DAILY_LIMIT = 450;
 export const PER_ADDRESS_HOURLY_LIMIT = 5;
 
-export type MailKind = "verify" | "reset" | "already_registered";
-export type Mail = { to: string; kind: MailKind; code?: string };
+export type MailKind = "verify" | "reset" | "already_registered" | "report";
+export type Mail = { to: string; kind: MailKind; code?: string; body?: string };
 export type SendResult = { ok: true } | { ok: false; reason: "limit" | "failed" };
 
 type Sender = (m: { to: string; subject: string; text: string; html: string }) => Promise<void>;
@@ -62,6 +62,15 @@ function wrap(lines: string[], code?: string): string {
 }
 
 export function composeMail(m: Mail): { subject: string; text: string; html: string } {
+  if (m.kind === "report") {
+    const body = (m.body ?? "").slice(0, 6000);
+    const lines = body.split("\n").filter((l) => l.trim() !== "");
+    return {
+      subject: "Your OnRecord business report",
+      text: `${body}\n\nSent from OnRecord at your request.`,
+      html: wrap(lines.length ? lines : ["Your OnRecord business report"]),
+    };
+  }
   const footer = "If you did not ask for this, you can ignore this email. Your account is safe.";
   if (m.kind === "verify") {
     const lines = ["Here is your code to finish creating your OnRecord account:", "The code works for 15 minutes.", footer];
