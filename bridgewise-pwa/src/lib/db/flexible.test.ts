@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db/dexie";
+import { confirmOnOrderDay, returnOnOrderDay } from "@/lib/db/testUtils";
 import {
   addType,
   createProduct,
@@ -12,10 +13,8 @@ import {
   updateSku,
 } from "@/lib/db/products";
 import {
-  commitConfirmedOrder,
   commitRestock,
   createPendingOrder,
-  processReturn,
   updatePendingOrder,
 } from "@/lib/db/transactions";
 import { buildSaleLines, summarise } from "@/lib/stats/productStats";
@@ -79,7 +78,7 @@ describe("Confirm Sale with missing values", () => {
   it("uncounted stock never deducts and never blocks", async () => {
     const [p] = await createProduct({ name: "Wig", price: 20000, cost: 12000 });
     const o = await createPendingOrder({ items: [{ product_id: p.sku_id, quantity: 3 }], date_key: D });
-    const r = await commitConfirmedOrder(o.order_id);
+    const r = await confirmOnOrderDay(o.order_id);
     expect(r.ok && r.outcome).toBe("committed");
     expect((await sku(p.sku_id))!.stock_qty).toBeNull();
     const [e] = await db.ledger_entries.toArray();
@@ -90,7 +89,7 @@ describe("Confirm Sale with missing values", () => {
   it("missing cost counts as ₦0 in the capital split and is flagged", async () => {
     const [p] = await createProduct({ name: "Bag", price: 5000, qty: 5 });
     const o = await createPendingOrder({ items: [{ product_id: p.sku_id, quantity: 2 }], date_key: D });
-    await commitConfirmedOrder(o.order_id);
+    await confirmOnOrderDay(o.order_id);
     const [e] = await db.ledger_entries.toArray();
     expect(e.capital_portion).toBe(0);
     expect(e.net_profit_portion).toBe(10000);
@@ -104,7 +103,7 @@ describe("Confirm Sale with missing values", () => {
   it("missing price and no total: asks for the amount, records nothing", async () => {
     const [p] = await createProduct({ name: "Shoe", qty: 4 });
     const o = await createPendingOrder({ items: [{ product_id: p.sku_id, quantity: 1 }], date_key: D });
-    const r = await commitConfirmedOrder(o.order_id);
+    const r = await confirmOnOrderDay(o.order_id);
     expect(r).toMatchObject({ ok: false, outcome: "aborted", reason: "amount_needed" });
     expect(await db.ledger_entries.count()).toBe(0);
     expect((await sku(p.sku_id))!.stock_qty).toBe(4); // nothing deducted
@@ -115,8 +114,8 @@ describe("Confirm Sale with missing values", () => {
     const [p] = await createProduct({ name: "Shoe", qty: 4 });
     const o = await createPendingOrder({ items: [{ product_id: p.sku_id, quantity: 1 }], date_key: D });
     await updatePendingOrder({ order_id: o.order_id, total_amount: 9000 });
-    expect((await commitConfirmedOrder(o.order_id)).ok).toBe(true);
-    expect(await commitConfirmedOrder(o.order_id)).toMatchObject({ outcome: "noop", reason: "already_committed" });
+    expect((await confirmOnOrderDay(o.order_id)).ok).toBe(true);
+    expect(await confirmOnOrderDay(o.order_id)).toMatchObject({ outcome: "noop", reason: "already_committed" });
     expect(await db.ledger_entries.count()).toBe(1);
     expect((await db.ledger_entries.toArray())[0].gross_amount).toBe(9000);
     expect((await sku(p.sku_id))!.stock_qty).toBe(3); // taken once, not twice
@@ -124,13 +123,13 @@ describe("Confirm Sale with missing values", () => {
 
   it("an amount-only order with no items can be sold", async () => {
     const o = await createPendingOrder({ total_amount: 3500, date_key: D });
-    expect((await commitConfirmedOrder(o.order_id)).ok).toBe(true);
+    expect((await confirmOnOrderDay(o.order_id)).ok).toBe(true);
     expect((await db.ledger_entries.toArray())[0].gross_amount).toBe(3500);
   });
 
   it("a ₦0 total is not a sale", async () => {
     const o = await createPendingOrder({ total_amount: 0, date_key: D });
-    expect(await commitConfirmedOrder(o.order_id)).toMatchObject({ ok: false, reason: "amount_needed" });
+    expect(await confirmOnOrderDay(o.order_id)).toMatchObject({ ok: false, reason: "amount_needed" });
     expect(await db.ledger_entries.count()).toBe(0);
   });
 
@@ -138,7 +137,7 @@ describe("Confirm Sale with missing values", () => {
     const [m] = await createProduct({ name: "Jollof", kind: "menu", price: 2500, cost: 1200 });
     expect(m.stock_qty).toBeNull();
     const o = await createPendingOrder({ items: [{ product_id: m.sku_id, quantity: 4 }], date_key: D });
-    await commitConfirmedOrder(o.order_id);
+    await confirmOnOrderDay(o.order_id);
     expect((await sku(m.sku_id))!.stock_qty).toBeNull();
     const [e] = await db.ledger_entries.toArray();
     expect(e.gross_amount).toBe(10000);
@@ -155,7 +154,7 @@ describe("Confirm Sale with missing values", () => {
       ],
       date_key: D,
     });
-    expect(await commitConfirmedOrder(o.order_id)).toMatchObject({ ok: false, reason: "out_of_stock", sku_id: b.sku_id });
+    expect(await confirmOnOrderDay(o.order_id)).toMatchObject({ ok: false, reason: "out_of_stock", sku_id: b.sku_id });
     expect((await sku(a.sku_id))!.stock_qty).toBe(5); // nothing partly deducted
     expect(await db.ledger_entries.count()).toBe(0);
   });
@@ -163,7 +162,7 @@ describe("Confirm Sale with missing values", () => {
   it("a counted product with too little stock aborts, one with enough goes below no zero", async () => {
     const [a] = await createProduct({ name: "A", price: 100, qty: 2 });
     const o = await createPendingOrder({ items: [{ product_id: a.sku_id, quantity: 3 }], date_key: D });
-    expect((await commitConfirmedOrder(o.order_id)).ok).toBe(false);
+    expect((await confirmOnOrderDay(o.order_id)).ok).toBe(false);
     expect((await sku(a.sku_id))!.stock_qty).toBe(2);
   });
 
@@ -184,12 +183,12 @@ describe("Confirm Sale with missing values", () => {
     expect(red.unit_selling_price).toBe(30000);
     const o = await createPendingOrder({ items: [{ product_id: black.sku_id, quantity: 2 }], date_key: D });
     expect(o.items[0].product_name).toBe("Chanel bag (Black)");
-    await commitConfirmedOrder(o.order_id);
+    await confirmOnOrderDay(o.order_id);
     expect((await sku(black.sku_id))!.stock_qty).toBe(1);
     expect((await sku(red.sku_id))!.stock_qty).toBe(0); // other type untouched
     // Red at 0 still blocks.
     const o2 = await createPendingOrder({ items: [{ product_id: red.sku_id, quantity: 1 }], date_key: D });
-    expect((await commitConfirmedOrder(o2.order_id)).ok).toBe(false);
+    expect((await confirmOnOrderDay(o2.order_id)).ok).toBe(false);
     // One card per product with total left and an attention pill.
     const [g] = groupProducts(await db.inventory.toArray());
     expect(g.name).toBe("Chanel bag");
@@ -201,7 +200,7 @@ describe("Confirm Sale with missing values", () => {
     const [p] = await createProduct({ name: "Old", price: 1000, qty: 5 });
     const o = await createPendingOrder({ items: [{ product_id: p.sku_id, quantity: 2 }], date_key: D });
     await db.inventory.delete(p.sku_id); // gone completely
-    expect((await commitConfirmedOrder(o.order_id)).ok).toBe(true);
+    expect((await confirmOnOrderDay(o.order_id)).ok).toBe(true);
     expect((await db.ledger_entries.toArray())[0].gross_amount).toBe(2000);
   });
 
@@ -215,19 +214,19 @@ describe("Confirm Sale with missing values", () => {
       ],
       date_key: D,
     });
-    await commitConfirmedOrder(o.order_id);
+    await confirmOnOrderDay(o.order_id);
     // L starts counting after the sale.
     await updateSku({ sku_id: loose.sku_id, start_count: 10 });
-    await processReturn(o.order_id);
+    await returnOnOrderDay(o.order_id);
     expect((await sku(counted.sku_id))!.stock_qty).toBe(5);
     expect((await sku(loose.sku_id))!.stock_qty).toBe(10); // not inflated
-    expect(await processReturn(o.order_id)).toMatchObject({ outcome: "noop", reason: "already_refunded" });
+    expect(await returnOnOrderDay(o.order_id)).toMatchObject({ outcome: "noop", reason: "already_refunded" });
   });
 
   it("return reverses a typed total exactly", async () => {
     const o = await createPendingOrder({ total_amount: 4000, date_key: D });
-    await commitConfirmedOrder(o.order_id);
-    await processReturn(o.order_id);
+    await confirmOnOrderDay(o.order_id);
+    await returnOnOrderDay(o.order_id);
     const st = await db.daily_statements.get(D);
     expect(st!.total_sales).toBe(0);
     expect(st!.net_profit).toBe(0);
@@ -273,7 +272,7 @@ describe("delete products", () => {
   it("used in an order: hidden, record kept, history still correct", async () => {
     const [p] = await createProduct({ name: "Seller", price: 2000, cost: 1000, qty: 5 });
     const o = await createPendingOrder({ customer_name: "Ada", items: [{ product_id: p.sku_id, quantity: 2 }], date_key: D });
-    await commitConfirmedOrder(o.order_id);
+    await confirmOnOrderDay(o.order_id);
     expect(await removeProduct(p.sku_id)).toEqual({ removed: 0, kept: 1 });
     const rec = await sku(p.sku_id);
     expect(rec?.archived).toBe(true);
@@ -285,7 +284,7 @@ describe("delete products", () => {
     expect(st!.total_sales).toBe(4000);
     expect(st!.net_profit).toBe(2000);
     // And the sale can still be returned.
-    expect((await processReturn(o.order_id)).ok).toBe(true);
+    expect((await returnOnOrderDay(o.order_id)).ok).toBe(true);
   });
 
   it("a pending order for a removed product keeps its name and price and can be confirmed", async () => {
@@ -293,7 +292,7 @@ describe("delete products", () => {
     const o = await createPendingOrder({ items: [{ product_id: p.sku_id, quantity: 2 }], date_key: D });
     await removeProduct(p.sku_id); // pending order counts as history → archived
     expect(o.items[0].product_name).toBe("Gone");
-    expect((await commitConfirmedOrder(o.order_id)).ok).toBe(true);
+    expect((await confirmOnOrderDay(o.order_id)).ok).toBe(true);
     expect((await db.ledger_entries.toArray())[0].gross_amount).toBe(1600);
     expect((await sku(p.sku_id))!.stock_qty).toBe(9); // removed product: no stock change
   });
@@ -314,7 +313,7 @@ describe("delete products", () => {
     expect(entry?.op).toBe("delete");
     const [kept] = await createProduct({ name: "Kept", price: 100, qty: 3 });
     const o = await createPendingOrder({ items: [{ product_id: kept.sku_id, quantity: 1 }], date_key: D });
-    await commitConfirmedOrder(o.order_id);
+    await confirmOnOrderDay(o.order_id);
     await db.sync_outbox.clear();
     await removeSkus([kept.sku_id]);
     expect((await db.sync_outbox.get(`inventory:${kept.sku_id}`))?.op).toBe("put");
@@ -337,7 +336,7 @@ describe("types: add, group existing, rename", () => {
     const [a] = await createProduct({ name: "Bag", price: 100, qty: 3 });
     const [b] = await createProduct({ name: "Bag Black", price: 100, qty: 5 });
     const o = await createPendingOrder({ items: [{ product_id: b.sku_id, quantity: 1 }], date_key: D });
-    await commitConfirmedOrder(o.order_id);
+    await confirmOnOrderDay(o.order_id);
     const moved = await moveIntoProduct(b.sku_id, { key: a.sku_id }, "Black");
     expect(moved.sku_id).toBe(b.sku_id);
     expect(moved.stock_qty).toBe(4);
@@ -368,7 +367,7 @@ describe("types: add, group existing, rename", () => {
     });
     for (const r of recs) {
       const o = await createPendingOrder({ items: [{ product_id: r.sku_id, quantity: 1 }], date_key: D });
-      await commitConfirmedOrder(o.order_id);
+      await confirmOnOrderDay(o.order_id);
     }
     const lines = buildSaleLines(await db.ledger_entries.toArray(), await db.orders.toArray(), await db.inventory.toArray());
     const s = summarise(lines, "month", D);
@@ -402,14 +401,55 @@ describe("older data keeps working (no database version change)", () => {
       date_key: D,
       seq: 1,
     });
-    expect((await commitConfirmedOrder("Chi_2026-11-16_Ord001")).ok).toBe(true);
+    expect((await confirmOnOrderDay("Chi_2026-11-16_Ord001")).ok).toBe(true);
     expect((await sku("Black_Shoes_Size42"))!.stock_qty).toBe(1);
     // A sale that has no stock_taken marks still returns its stock.
     await db.orders.update("Chi_2026-11-16_Ord001", {
       items: [{ product_id: "Black_Shoes_Size42", product_name: "Black Shoes Size 42", quantity: 2, unit_cost_price: 8000, unit_selling_price: 15000 }],
     });
-    await processReturn("Chi_2026-11-16_Ord001");
+    await returnOnOrderDay("Chi_2026-11-16_Ord001");
     expect((await sku("Black_Shoes_Size42"))!.stock_qty).toBe(3);
     expect(groupProducts(await db.inventory.toArray())[0].name).toBe("Black Shoes Size 42");
+  });
+});
+
+describe("money is booked on the day it comes in", () => {
+  it("an order started yesterday and paid today shows in today's balance, not yesterday's", async () => {
+    const { commitConfirmedOrder } = await import("@/lib/db/transactions");
+    const { todayDateKey } = await import("@/lib/db/dexie");
+    const { shiftDateKey } = await import("@/lib/stats/productStats");
+    const { moneyFor, rangeFor } = await import("@/lib/money/periods");
+    const today = todayDateKey();
+    const yesterday = shiftDateKey(today, -1);
+    const [p] = await createProduct({ name: "Late payer", price: 1000, cost: 400, qty: 5 });
+    const o = await createPendingOrder({ items: [{ product_id: p.sku_id, quantity: 2 }], date_key: yesterday });
+    await commitConfirmedOrder(o.order_id); // today, by default
+    const st = await db.daily_statements.get(today);
+    expect(st).toMatchObject({ total_sales: 2000, protected_capital: 800, net_profit: 1200 });
+    expect(await db.daily_statements.get(yesterday)).toBeUndefined();
+    // The Money tab's Day view agrees with Home.
+    const ledger = await db.ledger_entries.toArray();
+    expect(moneyFor(ledger, rangeFor("day", today, today, yesterday)).total).toBe(2000);
+    expect(moneyFor(ledger, rangeFor("day", yesterday, today, yesterday)).total).toBe(0);
+    // Marking it sold again changes nothing.
+    await commitConfirmedOrder(o.order_id);
+    expect((await db.daily_statements.get(today))!.total_sales).toBe(2000);
+  });
+
+  it("a return takes the money off the day it is returned", async () => {
+    const { commitConfirmedOrder, processReturn } = await import("@/lib/db/transactions");
+    const { todayDateKey } = await import("@/lib/db/dexie");
+    const { shiftDateKey } = await import("@/lib/stats/productStats");
+    const today = todayDateKey();
+    const yesterday = shiftDateKey(today, -1);
+    const [p] = await createProduct({ name: "Back", price: 500, cost: 200, qty: 5 });
+    const o = await createPendingOrder({ items: [{ product_id: p.sku_id, quantity: 1 }], date_key: yesterday });
+    await commitConfirmedOrder(o.order_id, { date_key: yesterday });
+    await processReturn(o.order_id);
+    expect((await db.daily_statements.get(yesterday))!.total_sales).toBe(500);
+    expect((await db.daily_statements.get(today))!.total_sales).toBe(-500);
+    // Over all time the sale and the return cancel out.
+    const rows = await db.daily_statements.toArray();
+    expect(rows.reduce((s, r) => s + r.total_sales, 0)).toBe(0);
   });
 });

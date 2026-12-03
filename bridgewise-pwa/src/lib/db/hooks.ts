@@ -66,3 +66,19 @@ export function useSaleEntries() {
     [],
   );
 }
+
+/** Every ledger row (the Money tab and Home work out their numbers from these). */
+export function useAllLedger() {
+  return useLiveQuery(
+    () => (canUseIdb ? db.ledger_entries.toArray() : []),
+    [],
+  );
+}
+
+/** Every product record, including removed ones kept for history. */
+export function useAllSkus() {
+  return useLiveQuery(
+    () => (canUseIdb ? db.inventory.toArray() : []),
+    [],
+  );
+}

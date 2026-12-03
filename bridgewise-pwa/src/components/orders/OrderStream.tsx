@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Plus, Share2, X } from "lucide-react";
+import { Check, Search, Share2, X } from "lucide-react";
 import { EmptyState, InboxArt } from "@/components/ui/Illustrations";
 import {
   useEffect,
@@ -277,6 +277,7 @@ function NewInquirySheet({
   const [total, setTotal] = useState("");
   const [hint, setHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState(!!prefill?.phone);
 
   const groups = useMemo(() => groupProducts(skus), [skus]);
   const group: ProductGroup | undefined = groups.find((g) => g.key === groupKey);
@@ -427,25 +428,6 @@ function NewInquirySheet({
                 placeholder="Chioma"
               />
             </label>
-            <PhoneField
-              value={phone}
-              onChange={(v) => {
-                setPhone(v);
-                setPhoneTouched(true);
-              }}
-              onContactName={(n) => setName((cur) => (cur.trim() ? cur : n))}
-              onCustomerName={(n) => setName(n)}
-            />
-            <label className="label">
-              Delivery address
-              <input
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className={`${fieldClass} mt-1`}
-                autoComplete="street-address"
-                placeholder="Lekki Phase 1"
-              />
-            </label>
             <label className="label">
               Product
               <select
@@ -490,18 +472,6 @@ function NewInquirySheet({
                 ) : null}
               </div>
             ) : null}
-            {!group ? (
-              <label className="label">
-                Or type the item
-                <input
-                  value={itemName}
-                  onChange={(e) => setItemName(e.target.value)}
-                  className={`${fieldClass} mt-1`}
-                  placeholder="Something not in your stock"
-                  autoComplete="off"
-                />
-              </label>
-            ) : null}
             <div className="grid grid-cols-2 gap-3">
               <label className="label">
                 How many?
@@ -524,6 +494,47 @@ function NewInquirySheet({
                 />
               </label>
             </div>
+            <button
+              type="button"
+              onClick={() => setMore(!more)}
+              aria-expanded={more}
+              className="flex min-h-11 items-center text-left text-[14px] font-extrabold text-[#11674A]"
+            >
+              {more ? "Fewer details" : "More details (phone, address, total)"}
+            </button>
+            {more ? (
+              <div className="flex flex-col gap-3 rounded-2xl bg-[#F3F6F4] p-3">
+            <PhoneField
+              value={phone}
+              onChange={(v) => {
+                setPhone(v);
+                setPhoneTouched(true);
+              }}
+              onContactName={(n) => setName((cur) => (cur.trim() ? cur : n))}
+              onCustomerName={(n) => setName(n)}
+            />
+            <label className="label">
+              Delivery address
+              <input
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                className={`${fieldClass} mt-1`}
+                autoComplete="street-address"
+                placeholder="Lekki Phase 1"
+              />
+            </label>
+            {!group ? (
+              <label className="label">
+                Or type the item
+                <input
+                  value={itemName}
+                  onChange={(e) => setItemName(e.target.value)}
+                  className={`${fieldClass} mt-1`}
+                  placeholder="Something not in your stock"
+                  autoComplete="off"
+                />
+              </label>
+            ) : null}
             <label className="label">
               Total amount (₦)
               <input
@@ -534,6 +545,8 @@ function NewInquirySheet({
                 placeholder="Leave blank to work it out"
               />
             </label>
+              </div>
+            ) : null}
             {selected && isMenu(selected) ? (
               <p className="hint">Menu items are always available, so no stock changes.</p>
             ) : null}
@@ -573,6 +586,7 @@ function OrderDetailSheet({
   onConfirm,
   onCancel,
   onReturn,
+  onDelete,
   onAttachCustomer,
   onSendReceipt,
   onClose,
@@ -587,6 +601,7 @@ function OrderDetailSheet({
   onConfirm: () => void;
   onCancel: () => void;
   onReturn: () => void;
+  onDelete: () => void;
   onAttachCustomer: (customerId: string) => void;
   onSendReceipt: () => void;
   onClose: () => void;
@@ -710,6 +725,66 @@ function OrderDetailSheet({
             <span className={`pill ${pending ? "pill-amber" : confirmed ? "pill-green" : "pill-grey"}`}>
               {pending ? "Not paid yet" : confirmed ? "Sold" : "Returned"}
             </span>
+          </div>
+
+          {error ? (
+            <p className="mb-3 rounded-xl bg-red-50 px-3 py-2 text-[14px] font-semibold text-red-800" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <div className="mb-4 flex flex-col gap-2.5">
+                {pending ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busy || order.ledger_committed || needsRestock}
+                      onClick={noAmount ? () => amountRef.current?.focus() : onConfirm}
+                      className="btn btn-success min-h-[54px]"
+                    >
+                      <Check className="size-5" strokeWidth={3} aria-hidden />
+                      {noAmount ? "Add the amount to mark as sold" : confirmCtaLabel(order)}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={onCancel}
+                      className="btn btn-quiet"
+                    >
+                      Cancel this order
+                    </button>
+                  </>
+                ) : null}
+                {confirmed ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={onSendReceipt}
+                      className="btn btn-primary min-h-[54px]"
+                    >
+                      <Share2 className="size-5" aria-hidden />
+                      Send receipt
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={onReturn}
+                      className="btn btn-quiet"
+                    >
+                      Customer returned this
+                    </button>
+                  </>
+                ) : null}
+                {pending ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onDelete}
+                className="min-h-11 text-[13.5px] font-bold text-[#556259] underline underline-offset-2"
+              >
+                Delete this order
+              </button>
+            ) : null}
           </div>
 
           {/* Tab switcher */}
@@ -897,56 +972,6 @@ function OrderDetailSheet({
                 </p>
               ) : null}
 
-              {error ? (
-                <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-[14px] font-semibold text-red-800" role="alert">
-                  {error}
-                </p>
-              ) : null}
-
-              <div className="mt-4 flex flex-col gap-2.5">
-                {pending ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled={busy || order.ledger_committed || needsRestock}
-                      onClick={noAmount ? () => amountRef.current?.focus() : onConfirm}
-                      className="btn btn-success min-h-[54px]"
-                    >
-                      <Check className="size-5" strokeWidth={3} aria-hidden />
-                      {noAmount ? "Add the amount to mark as sold" : confirmCtaLabel(order)}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={onCancel}
-                      className="btn btn-quiet"
-                    >
-                      Cancel this order
-                    </button>
-                  </>
-                ) : null}
-                {confirmed ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={onSendReceipt}
-                      className="btn btn-primary min-h-[54px]"
-                    >
-                      <Share2 className="size-5" aria-hidden />
-                      Send receipt
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={onReturn}
-                      className="btn btn-quiet"
-                    >
-                      Customer returned this
-                    </button>
-                  </>
-                ) : null}
-              </div>
             </div>
           )}
 
@@ -1102,13 +1127,10 @@ export function OrderStream({
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [soldName, setSoldName] = useState<string | null>(null);
   const [receiptOrderId, setReceiptOrderId] = useState<string | null>(null);
-  const [filter, setFilter] = useState<OrderFilter>("all");
-  const [selecting, setSelecting] = useState(false);
+  const [filter, setFilter] = useState<OrderFilter | null>(null);
 
   useEffect(() => {
     if (!openOrder) return;
@@ -1213,46 +1235,10 @@ export function OrderStream({
     });
   }
 
-  function toggleCheck(orderId: string) {
-    setDeleteError(null);
-    setCheckedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(orderId)) next.delete(orderId);
-      else next.add(orderId);
-      return next;
+  async function onDelete(orderId: string) {
+    await run(orderId, async () => {
+      await deleteOrders([orderId]);
     });
-  }
-
-  function toggleAll() {
-    setDeleteError(null);
-    if (visible.every((o) => checkedIds.has(o.order_id))) {
-      setCheckedIds(new Set());
-    } else {
-      setCheckedIds(new Set(visible.map((o) => o.order_id)));
-    }
-  }
-
-  async function onDeleteSelected() {
-    if (deleting) return;
-    const ids = [...checkedIds];
-    const toDelete = (orders ?? []).filter((o) => ids.includes(o.order_id));
-    const blocked = toDelete.filter(
-      (o) => o.status === "CONFIRMED_SALE" || o.status === "REFUNDED",
-    );
-    if (blocked.length > 0) {
-      setDeleteError("Sold and returned orders cannot be deleted.");
-      return;
-    }
-    setDeleting(true);
-    try {
-      await deleteOrders(ids);
-      setCheckedIds(new Set());
-      setDeleteError(null);
-    } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : "Could not delete. Please try again.");
-    } finally {
-      setDeleting(false);
-    }
   }
 
   if (orders === undefined || skus === undefined || customers === undefined) {
@@ -1268,9 +1254,6 @@ export function OrderStream({
     a.display_name.localeCompare(b.display_name),
   );
   const directory = recentCustomers(customers, orders);
-  const allChecked =
-    visible.length > 0 && visible.every((o) => checkedIds.has(o.order_id));
-  const someChecked = visible.some((o) => checkedIds.has(o.order_id));
   const waiting = visible.filter(
     (o) => o.status === "PENDING_INQUIRY" && !o.ledger_committed,
   ).length;
@@ -1278,105 +1261,69 @@ export function OrderStream({
   const soldCount = visible.filter(
     (o) => o.status === "CONFIRMED_SALE" && o.ledger_committed,
   ).length;
+  // Show the unpaid orders first; if there are none, show the sold ones.
+  const active: OrderFilter = filter ?? (waiting > 0 || soldCount === 0 ? "pending" : "sold");
   const shown = visible.filter((o) => {
     const p = o.status === "PENDING_INQUIRY" && !o.ledger_committed;
-    return filter === "all" ? true : filter === "pending" ? p : !p;
+    return active === "pending" ? p : !p;
   });
   const chips: { id: OrderFilter; label: string; n: number }[] = [
-    { id: "all", label: "All", n: visible.length },
     { id: "pending", label: "Not paid", n: waiting },
-    { id: "sold", label: "Sold", n: soldCount },
+    { id: "sold", label: "Sold", n: visible.length - waiting },
   ];
 
   return (
-    <section className="flex min-h-full flex-col gap-3 px-4 pb-8 pt-2">
+    <section className="flex min-h-full flex-col gap-3 px-4 pb-28 pt-2">
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
           <h1 className="page-title">Orders</h1>
-          <p className="page-sub">
-            {visible.length === 0
-              ? "Your customers’ orders show up here"
-              : waiting > 0
-                ? `${waiting} not paid yet`
-                : "All your orders are sold"}
-          </p>
         </div>
         <button
           type="button"
-          onClick={() => {
-            setPrefill(null);
-            setSheetOpen(true);
-          }}
-          className="btn btn-success !min-h-10 !rounded-xl !px-3.5 text-[14px]"
+          onClick={() => setSearchOpen(!searchOpen)}
+          aria-label="Search customers"
+          aria-expanded={searchOpen}
+          className="icon-btn border border-[#E3EAE6] bg-white text-[#0B4D35]"
         >
-          <Plus className="size-4" strokeWidth={2.6} aria-hidden />
-          New order
+          <Search className="size-5" aria-hidden />
         </button>
       </div>
-      <CustomerSearch
-        onOpenCustomer={onOpenCustomer}
-        onAddNew={(who) => {
-          setPrefill(who);
-          setSheetOpen(true);
-        }}
-      />
+      {searchOpen ? (
+        <CustomerSearch
+          onOpenCustomer={onOpenCustomer}
+          onAddNew={(who) => {
+            setPrefill(who);
+            setSheetOpen(true);
+          }}
+        />
+      ) : null}
 
       {visible.length === 0 ? (
         <EmptyState
           art={<InboxArt className="w-full" />}
           title="No orders yet"
-          body="Share a WhatsApp chat into OnRecord, or tap New order to add one."
+          body="Tap the green plus to add an order, or share a WhatsApp chat into OnRecord."
         />
       ) : (
         <>
-          <div className="flex items-center gap-2">
-            <div className="-ml-4 flex flex-1 gap-2 overflow-x-auto pl-4">
-              {chips.map((chip) => (
-                <button
-                  key={chip.id}
-                  type="button"
-                  onClick={() => setFilter(chip.id)}
-                  aria-pressed={filter === chip.id}
-                  className={`shrink-0 rounded-full border px-3.5 py-1.5 text-[13px] font-bold ${
-                    filter === chip.id
-                      ? "border-[#0B4D35] bg-[#0B4D35] text-white"
-                      : "border-[#E3EAE6] bg-white text-[#5D6B63]"
-                  }`}
-                >
-                  {chip.label} <span className="amount">{chip.n}</span>
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (selecting) setCheckedIds(new Set());
-                setSelecting(!selecting);
-                setDeleteError(null);
-              }}
-              className="shrink-0 px-1 text-[13px] font-bold text-[#11674A]"
-            >
-              {selecting ? "Done" : "Select"}
-            </button>
+          <div role="group" aria-label="Which orders" className="flex gap-1 rounded-2xl bg-[#E7EEEA] p-1">
+            {chips.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setFilter(chip.id)}
+                aria-pressed={active === chip.id}
+                className={`min-h-11 flex-1 rounded-xl text-[13.5px] font-extrabold ${
+                  active === chip.id ? "bg-white text-[#0B4D35] shadow-sm" : "text-[#556259]"
+                }`}
+              >
+                {chip.label} <span className="amount">{chip.n}</span>
+              </button>
+            ))}
           </div>
-          {selecting ? (
-            <label className="flex min-h-9 items-center gap-2 px-1 text-[13px] font-bold text-[#2F3D35]">
-              <input
-                type="checkbox"
-                aria-label="Select all orders"
-                checked={allChecked}
-                ref={(el) => {
-                  if (el) el.indeterminate = someChecked && !allChecked;
-                }}
-                onChange={toggleAll}
-                className="size-5 accent-[#0B4D35]"
-              />
-              Select all
-            </label>
-          ) : null}
           {shown.length === 0 ? (
-            <p className="card px-4 py-6 text-center text-[14px] text-[#5D6B63]">
-              {filter === "pending" ? "Nobody owes you right now." : "No sold orders yet."}
+            <p className="card px-4 py-6 text-center text-[14px] text-[#556259]">
+              {active === "pending" ? "Nobody owes you right now." : "No sold orders yet."}
             </p>
           ) : (
             <ul className="card divide-y divide-[#EEF3F0] px-4">
@@ -1386,129 +1333,57 @@ export function OrderStream({
                 const isConfirmed =
                   order.status === "CONFIRMED_SALE" && order.ledger_committed;
                 const gross = orderGross(order);
-                const unparsed = isPending && order.items.length === 0 && gross === null;
                 const needsRestock = isPending && orderNeedsRestock(order, skus);
                 const itemSummary =
                   order.items.length === 0
-                    ? unparsed
+                    ? gross === null
                       ? "No items yet"
                       : "Amount only"
                     : formatLines(order.items);
-                const isChecked = checkedIds.has(order.order_id);
                 const phone = phoneOf(order);
-
                 return (
-                  <li
-                    key={order.order_id}
-                    style={{ ["--i" as string]: Math.min(index, 8) }}
-                    className={`anim-card -mx-4 px-4 py-3 ${isChecked ? "bg-[#EEF3F0]" : ""}`}
-                  >
-                    <div className="flex items-center gap-3">
-                      {selecting ? (
-                        <input
-                          type="checkbox"
-                          aria-label={`Select order for ${order.customer_name}`}
-                          checked={isChecked}
-                          onChange={() => toggleCheck(order.order_id)}
-                          className="size-5 shrink-0 accent-[#0B4D35]"
-                        />
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          selecting
-                            ? toggleCheck(order.order_id)
-                            : setSelectedOrderId(order.order_id)
-                        }
-                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  <li key={order.order_id} style={{ ["--i" as string]: Math.min(index, 8) }} className="anim-card">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOrderId(order.order_id)}
+                      aria-label={`${order.customer_name}, ${itemSummary}. Open`}
+                      className="flex min-h-16 w-full items-center gap-3 py-2.5 text-left"
+                    >
+                      <span
+                        aria-hidden
+                        className={`flex size-11 shrink-0 items-center justify-center rounded-[14px] text-[16px] font-extrabold ${
+                          isPending
+                            ? "bg-[#FFF1D9] text-[#8F5A00]"
+                            : isConfirmed
+                              ? "bg-[#E4F1EA] text-[#0B4D35]"
+                              : "bg-[#EEF3F0] text-[#556259]"
+                        }`}
                       >
+                        {order.customer_name.trim().charAt(0).toUpperCase() || "?"}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-bold text-[#0F1A14]">{order.customer_name}</span>
+                        <span className="block truncate text-[12.5px] text-[#556259]">
+                          {itemSummary}
+                          {phone ? ` · ${formatPhoneDisplay(phone)}` : ` · ${formatDateKey(order.date_key)}`}
+                        </span>
+                        {needsRestock ? (
+                          <span className="block text-[12px] font-bold text-[#B93A3A]">Needs stock first</span>
+                        ) : null}
+                      </span>
+                      <span className="shrink-0 text-right">
                         <span
-                          aria-hidden
-                          className={`flex size-11 shrink-0 items-center justify-center rounded-[14px] text-[16px] font-extrabold ${
-                            isPending
-                              ? "bg-[#FFF1D9] text-[#B9770E]"
-                              : isConfirmed
-                                ? "bg-[#E4F1EA] text-[#0B4D35]"
-                                : "bg-[#EEF3F0] text-[#5D6B63]"
+                          className={`amount block text-[15px] font-extrabold ${
+                            isPending ? "text-[#8F5A00]" : isConfirmed ? "text-[#11674A]" : "text-[#556259]"
                           }`}
                         >
-                          {order.customer_name.trim().charAt(0).toUpperCase() || "?"}
+                          {gross !== null ? `${isConfirmed ? "+" : ""}${formatNaira(gross)}` : "Price not set"}
                         </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[15px] font-bold text-[#0F1A14]">
-                            {order.customer_name}
-                          </span>
-                          <span className="block truncate text-[12.5px] text-[#5D6B63]">
-                            {itemSummary}
-                            {phone ? ` · ${formatPhoneDisplay(phone)}` : ` · ${formatDateKey(order.date_key)}`}
-                          </span>
-                        </span>
-                        <span className="shrink-0 text-right">
-                          <span
-                            className={`amount block text-[15px] font-extrabold ${
-                              isPending ? "text-[#B9770E]" : isConfirmed ? "text-[#11674A]" : "text-[#5D6B63]"
-                            }`}
-                          >
-                            {gross !== null ? `${isConfirmed ? "+" : ""}${formatNaira(gross)}` : "Price not set"}
-                          </span>
-                          <span
-                            className={`pill mt-0.5 !px-1.5 !py-0.5 !text-[10.5px] ${
-                              isPending ? "pill-amber" : isConfirmed ? "pill-green" : "pill-grey"
-                            }`}
-                          >
-                            {isPending ? "Not paid" : isConfirmed ? "Sold" : "Returned"}
-                          </span>
-                        </span>
-                      </button>
-                      {!selecting && isConfirmed ? (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => setReceiptOrderId(order.order_id)}
-                          aria-label={`Send receipt to ${order.customer_name}`}
-                          className="icon-btn !size-10 shrink-0 rounded-xl border border-[#E3EAE6] bg-white text-[#0B4D35]"
-                        >
-                          <Share2 className="size-4" aria-hidden />
-                        </button>
-                      ) : null}
-                    </div>
-                    {!selecting && isPending ? (
-                      <div className="mt-2.5 flex gap-2">
-                        <button
-                          type="button"
-                          disabled={
-                            busy ||
-                            order.ledger_committed ||
-                            needsRestock
-                          }
-                          onClick={() =>
-                            gross === null
-                              ? setSelectedOrderId(order.order_id)
-                              : onConfirm(order.order_id)
-                          }
-                          aria-label={`Mark as sold for ${order.customer_name}`}
-                          className="btn btn-success !min-h-10 flex-1 !rounded-xl text-[14px]"
-                        >
-                          <Check className="size-4" strokeWidth={3} aria-hidden />
-                          {gross === null ? "Add amount" : "Sold"}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => onCancel(order.order_id)}
-                          aria-label={`Cancel order for ${order.customer_name}`}
-                          className="btn btn-quiet !min-h-10 !rounded-xl !px-4 text-[14px]"
-                        >
-                          <X className="size-4" aria-hidden />
-                          Cancel
-                        </button>
-                      </div>
-                    ) : null}
-                    {!selecting && isPending && (needsRestock || errors[order.order_id]) ? (
-                      <p className="mt-1.5 text-[12.5px] font-semibold text-[#B91C1C]" role="status">
-                        {errors[order.order_id] ?? "Not enough in stock. Add new stock first."}
-                      </p>
-                    ) : null}
+                        {!isPending && !isConfirmed ? (
+                          <span className="pill pill-grey !px-1.5 !py-0.5 !text-[10.5px]">Returned</span>
+                        ) : null}
+                      </span>
+                    </button>
                   </li>
                 );
               })}
@@ -1545,6 +1420,10 @@ export function OrderStream({
             setSelectedOrderId(null);
           }}
           onReturn={() => onReturn(selectedOrder.order_id)}
+          onDelete={() => {
+            void onDelete(selectedOrder.order_id);
+            setSelectedOrderId(null);
+          }}
           onAttachCustomer={(id) =>
             onAttachCustomer(selectedOrder.order_id, id)
           }
@@ -1581,28 +1460,6 @@ export function OrderStream({
         </div>
       ) : null}
 
-      {checkedIds.size > 0 ? (
-        <div className="anim-toast absolute inset-x-0 bottom-[61px] z-20 border-t border-[#E3EAE6] bg-white px-4 shadow-[0_-8px_20px_-10px_rgba(11,77,53,0.3)]">
-          <div className="flex min-h-16 items-center justify-between gap-3">
-            <p className="text-[15px] font-bold text-[#0F1A14]">
-              {checkedIds.size} selected
-            </p>
-            <button
-              type="button"
-              disabled={deleting}
-              onClick={() => void onDeleteSelected()}
-              className="btn btn-danger"
-            >
-              {deleting ? "Deleting…" : "Delete"}
-            </button>
-          </div>
-          {deleteError ? (
-            <p className="pb-2 text-[13px] font-semibold text-red-600" role="alert">
-              {deleteError}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
     </section>
   );
 }

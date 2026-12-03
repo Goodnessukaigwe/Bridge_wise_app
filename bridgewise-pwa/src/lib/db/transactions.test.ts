@@ -1,13 +1,12 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db/dexie";
+import { confirmOnOrderDay, returnOnOrderDay } from "@/lib/db/testUtils";
 import {
   PENDING_TTL_MS,
-  commitConfirmedOrder,
   createPendingOrder,
   createSku,
   expireStalePendingOrders,
-  processReturn,
 } from "@/lib/db/transactions";
 
 const DATE_KEY = "2026-11-16";
@@ -75,7 +74,7 @@ describe("atomic engine", () => {
       date_key: DATE_KEY,
     });
 
-    const result = await commitConfirmedOrder(order.order_id);
+    const result = await confirmOnOrderDay(order.order_id);
     expect(result).toEqual({
       ok: true,
       outcome: "committed",
@@ -121,10 +120,10 @@ describe("atomic engine", () => {
       date_key: DATE_KEY,
     });
 
-    await commitConfirmedOrder(order.order_id);
+    await confirmOnOrderDay(order.order_id);
     const afterFirst = await snapshotEngine();
 
-    const second = await commitConfirmedOrder(order.order_id);
+    const second = await confirmOnOrderDay(order.order_id);
     expect(second).toEqual({
       ok: true,
       outcome: "noop",
@@ -168,7 +167,7 @@ describe("atomic engine", () => {
     });
     const beforeRed = await snapshotEngine();
 
-    const redResult = await commitConfirmedOrder(redOrder.order_id);
+    const redResult = await confirmOnOrderDay(redOrder.order_id);
     expect(redResult).toEqual({
       ok: false,
       outcome: "aborted",
@@ -193,7 +192,7 @@ describe("atomic engine", () => {
     });
     const beforeNegative = await snapshotEngine();
 
-    const negativeResult = await commitConfirmedOrder(negativeOrder.order_id);
+    const negativeResult = await confirmOnOrderDay(negativeOrder.order_id);
     expect(negativeResult).toEqual({
       ok: false,
       outcome: "aborted",
@@ -216,9 +215,9 @@ describe("atomic engine", () => {
       items: [{ product_id: sku.sku_id, quantity: 2 }],
       date_key: DATE_KEY,
     });
-    await commitConfirmedOrder(order.order_id);
+    await confirmOnOrderDay(order.order_id);
 
-    const refunded = await processReturn(order.order_id);
+    const refunded = await returnOnOrderDay(order.order_id);
     expect(refunded).toEqual({
       ok: true,
       outcome: "refunded",
@@ -255,7 +254,7 @@ describe("atomic engine", () => {
     });
 
     const afterFirst = await snapshotEngine();
-    const second = await processReturn(order.order_id);
+    const second = await returnOnOrderDay(order.order_id);
     expect(second).toEqual({
       ok: true,
       outcome: "noop",

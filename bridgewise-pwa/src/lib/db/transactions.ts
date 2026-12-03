@@ -657,7 +657,10 @@ function resolveOrderIdentity(
  */
 export async function commitConfirmedOrder(
   orderId: string,
+  /** The day the money came in. Defaults to today, not the day the order was started. */
+  opts: { date_key?: string } = {},
 ): Promise<CommitOrderResult> {
+  const saleDay = opts.date_key ?? todayDateKey();
   try {
     return await db.transaction(
       "rw",
@@ -715,10 +718,10 @@ export async function commitConfirmedOrder(
         }
 
         const capital = orderCost(order);
-        const txnSeq = await nextLedgerSeq(order.date_key, "SALE");
+        const txnSeq = await nextLedgerSeq(saleDay, "SALE");
         await db.ledger_entries.add({
-          txn_id: nextTxnId(order.date_key, "SALE", txnSeq),
-          date_key: order.date_key,
+          txn_id: nextTxnId(saleDay, "SALE", txnSeq),
+          date_key: saleDay,
           ref_order_id: order.order_id,
           entry_type: "SALE",
           gross_amount: gross,
@@ -734,7 +737,7 @@ export async function commitConfirmedOrder(
           items: order.items.map((l, i) => ({ ...l, stock_taken: takesStock[i] })),
         });
 
-        await recalculateDailyPocketStatement(order.date_key);
+        await recalculateDailyPocketStatement(saleDay);
 
         return { ok: true, outcome: "committed", order_id: order.order_id };
       },
@@ -791,7 +794,10 @@ export async function cancelOrArchiveOrder(
  */
 export async function processReturn(
   orderId: string,
+  /** The day the money goes back. Defaults to today. */
+  opts: { date_key?: string } = {},
 ): Promise<ReturnOrderResult> {
+  const returnDay = opts.date_key ?? todayDateKey();
   return db.transaction(
     "rw",
     [db.orders, db.inventory, db.ledger_entries, db.daily_statements],
@@ -837,10 +843,10 @@ export async function processReturn(
         });
       }
 
-      const txnSeq = await nextLedgerSeq(order.date_key, "RETURN");
+      const txnSeq = await nextLedgerSeq(returnDay, "RETURN");
       await db.ledger_entries.add({
-        txn_id: nextTxnId(order.date_key, "RETURN", txnSeq),
-        date_key: order.date_key,
+        txn_id: nextTxnId(returnDay, "RETURN", txnSeq),
+        date_key: returnDay,
         ref_order_id: order.order_id,
         entry_type: "RETURN",
         gross_amount: gross,
@@ -850,7 +856,7 @@ export async function processReturn(
       });
 
       await db.orders.update(order.order_id, { status: "REFUNDED" });
-      await recalculateDailyPocketStatement(order.date_key);
+      await recalculateDailyPocketStatement(returnDay);
 
       return { ok: true, outcome: "refunded", order_id: order.order_id };
     },

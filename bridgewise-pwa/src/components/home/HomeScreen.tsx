@@ -1,288 +1,231 @@
 "use client";
 
-import {
-  ChevronRight,
-  ClipboardPaste,
-  Lock,
-  PackagePlus,
-  Plus,
-  Sparkles,
-  TrendingUp,
-  TriangleAlert,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { useMemo } from "react";
+import { ChevronRight, Sparkles } from "lucide-react";
+import { useMemo, useState } from "react";
+import { MiniBars } from "@/components/money/MiniBars";
+import { ReportScreen } from "@/components/report/ReportScreen";
+import { greeting, useShop, useSyncLine } from "@/components/shell/TopBar";
 import { CountUp } from "@/components/ui/CountUp";
 import { todayDateKey } from "@/lib/db/dexie";
-import { useDailyStatement, useOrders, useSkus } from "@/lib/db/hooks";
-import { healthOf, naira, orderAmount, orderLinesText } from "@/lib/stock/model";
+import { useAllLedger, useDailyStatement, useOrders, useSkus } from "@/lib/db/hooks";
+import { weekSoFar } from "@/lib/money/periods";
+import { groupProducts, naira, orderAmount, orderLinesText } from "@/lib/stock/model";
 import type { Order } from "@/types/bridgewise";
-
-function gross(order: Order): number | null {
-  return orderAmount(order);
-}
-
-function amountText(order: Order): string {
-  const g = gross(order);
-  return g === null ? "Price not set" : naira(g);
-}
-
-function lines(order: Order) {
-  if (order.items.length === 0) return gross(order) === null ? "No items yet" : "Amount only";
-  return orderLinesText(order);
-}
 
 function newest(a: Order, b: Order) {
   if (a.date_key !== b.date_key) return b.date_key.localeCompare(a.date_key);
   return b.seq - a.seq;
 }
 
-function shortDate(dateKey: string) {
-  const [y, m, d] = dateKey.split("-").map(Number);
-  return new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1).toLocaleDateString("en-NG", {
-    day: "numeric",
-    month: "short",
-  });
+/** The week against the same days last week, in plain words. */
+export function weekWords(thisWeek: number, lastWeek: number): string {
+  if (thisWeek === 0 && lastWeek === 0) return "No sales yet this week";
+  const diff = thisWeek - lastWeek;
+  if (diff === 0) return "Same as the same days last week";
+  return `${naira(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than the same days last week`;
 }
 
-function Initial({ name, tone }: { name: string; tone: "green" | "amber" }) {
-  return (
-    <span
-      aria-hidden
-      className={`flex size-10 shrink-0 items-center justify-center rounded-[13px] text-[15px] font-extrabold ${
-        tone === "green" ? "bg-[#E4F1EA] text-[#0B4D35]" : "bg-[#FFF1D9] text-[#B9770E]"
-      }`}
-    >
-      {name.trim().charAt(0).toUpperCase() || "?"}
-    </span>
-  );
-}
+type Need = { key: string; kind: "order" | "product"; id: string; title: string; sub: string; amount?: string };
 
+/** The home dashboard: today only. */
 export function HomeScreen({
-  onNewOrder,
-  onAddStock,
-  onPaste,
+  onOpenProfile,
   onAsk,
-  onOpenOrder,
-  onGoOrders,
-  onGoStock,
   onGoMoney,
+  onGoStock,
+  onOpenOrder,
+  onOpenProduct,
 }: {
-  onNewOrder: () => void;
-  onAddStock: () => void;
-  onPaste: () => void;
+  onOpenProfile: () => void;
   onAsk: () => void;
-  onOpenOrder: (orderId: string) => void;
-  onGoOrders: () => void;
-  onGoStock: () => void;
   onGoMoney: () => void;
+  onGoStock: () => void;
+  onOpenOrder: (orderId: string) => void;
+  onOpenProduct: (key: string) => void;
 }) {
   const today = todayDateKey();
   const statement = useDailyStatement(today);
+  const ledger = useAllLedger();
   const orders = useOrders();
   const skus = useSkus();
+  const shop = useShop();
+  const line = useSyncLine();
+  const [reportOpen, setReportOpen] = useState(false);
 
-  const pending = useMemo(
-    () =>
-      (orders ?? [])
-        .filter((o) => o.status === "PENDING_INQUIRY" && !o.ledger_committed)
-        .sort(newest),
-    [orders],
-  );
-  const sold = useMemo(
-    () =>
-      (orders ?? [])
-        .filter((o) => o.status === "CONFIRMED_SALE" && o.ledger_committed)
-        .sort(newest)
-        .slice(0, 5),
-    [orders],
-  );
-  const stockAlerts = useMemo(() => {
-    let out = 0;
-    let low = 0;
-    for (const sku of skus ?? []) {
-      const c = healthOf(sku);
-      if (c === "RED") out += 1;
-      else if (c === "YELLOW") low += 1;
+  const needs = useMemo<Need[]>(() => {
+    const out: Need[] = [];
+    const pending = (orders ?? [])
+      .filter((o) => o.status === "PENDING_INQUIRY" && !o.ledger_committed)
+      .sort(newest);
+    for (const o of pending) {
+      const a = orderAmount(o);
+      out.push({
+        key: `o-${o.order_id}`,
+        kind: "order",
+        id: o.order_id,
+        title: o.customer_name,
+        sub: `Has not paid${o.items.length > 0 ? ` · ${orderLinesText(o)}` : ""}`,
+        amount: a === null ? "Price not set" : naira(a),
+      });
     }
-    return { out, low };
-  }, [skus]);
+    for (const g of groupProducts(skus ?? [])) {
+      if (g.kind !== "counted" || g.out === 0) continue;
+      out.push({
+        key: `p-${g.key}`,
+        kind: "product",
+        id: g.key,
+        title: g.name,
+        sub: g.hasTypes ? `${g.out} of ${g.items.length} types finished` : "Finished",
+      });
+    }
+    return out;
+  }, [orders, skus]);
+
+  const week = useMemo(() => (ledger ? weekSoFar(ledger, today) : null), [ledger, today]);
 
   const sales = statement?.total_sales ?? 0;
-  const capital = statement?.protected_capital ?? 0;
+  const keep = statement?.protected_capital ?? 0;
   const profit = statement?.net_profit ?? 0;
-  const pendingTotal = pending.reduce((s, o) => s + (gross(o) ?? 0), 0);
-
-  const actions: { label: string; Icon: LucideIcon; onClick: () => void; main?: boolean }[] = [
-    { label: "New order", Icon: Plus, onClick: onNewOrder, main: true },
-    { label: "Add stock", Icon: PackagePlus, onClick: onAddStock },
-    { label: "Paste chat", Icon: ClipboardPaste, onClick: onPaste },
-    { label: "Ask", Icon: Sparkles, onClick: onAsk },
-  ];
+  const expenses = statement?.total_expenses ?? 0;
+  const shown = needs.slice(0, 3);
 
   return (
-    <section className="flex min-h-full flex-col pb-8">
-      {/* Money summary, continuing the green header */}
-      <div className="rounded-b-[28px] bg-[#0B4D35] px-4 pb-5 pt-1 text-white">
-        <button type="button" onClick={onGoMoney} className="block w-full text-left">
-          <span className="block text-[13px] font-semibold text-white/75">Money from sales today</span>
+    <section className="flex min-h-full flex-col pb-24">
+      {/* Today's money, with the slim top bar inside the green block */}
+      <div className="rounded-b-[28px] bg-[#0B4D35] px-4 pb-4 pt-3 text-white">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onOpenProfile}
+            aria-label="Your shop, customers and account"
+            className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#C8F169] text-[16px] font-extrabold text-[#0B4D35]"
+          >
+            {shop.logo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={shop.logo} alt="" className="size-full object-cover" />
+            ) : (
+              (shop.name || "O").trim().charAt(0).toUpperCase()
+            )}
+          </button>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[11.5px] font-semibold text-white/80">{greeting()}</p>
+            {line.needsAction ? (
+              <button
+                type="button"
+                disabled={!line.onTap}
+                onClick={() => line.onTap?.()}
+                role="status"
+                className="block max-w-full truncate text-left text-[14px] font-extrabold text-[#FCE7A8]"
+              >
+                {line.text}
+              </button>
+            ) : (
+              <p className="truncate text-[16px] font-extrabold leading-tight tracking-tight">{shop.name || "Your shop"}</p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onAsk}
+            aria-label="Ask the OnRecord assistant"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-white active:bg-white/25"
+          >
+            <Sparkles className="size-5" aria-hidden />
+          </button>
+        </div>
+
+        <button type="button" onClick={onGoMoney} className="mt-3 block w-full text-left">
+          <span className="block text-[12.5px] font-bold text-white/85">Total balance, today</span>
           <span className="amount mt-0.5 block text-[36px] font-extrabold leading-tight tracking-tight">
             <CountUp value={sales} format={naira} />
           </span>
         </button>
-        <div className="mt-3 grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={onGoMoney}
-            className="rounded-2xl bg-white/10 px-3 py-2.5 text-left active:bg-white/15"
-          >
-            <span className="flex items-center gap-1.5 text-[12px] font-semibold text-white/80">
-              <Lock className="size-3.5" aria-hidden />
-              For restock
-            </span>
-            <span className="amount mt-0.5 block text-[17px] font-extrabold">{naira(capital)}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onGoMoney}
-            className="rounded-2xl bg-white/10 px-3 py-2.5 text-left active:bg-white/15"
-          >
-            <span className="flex items-center gap-1.5 text-[12px] font-semibold text-white/80">
-              <TrendingUp className="size-3.5" aria-hidden />
-              Your profit
-            </span>
-            <span className="amount mt-0.5 block text-[17px] font-extrabold text-[#C8F169]">
+        <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+          <div className="rounded-2xl bg-white/13 px-3 py-2">
+            <p className="text-[11.5px] font-bold text-white/90">Your profit</p>
+            <p className="amount text-[17px] font-extrabold">
               {profit < 0 ? "−" : ""}
               {naira(Math.abs(profit))}
-            </span>
-          </button>
+            </p>
+          </div>
+          <div className="rounded-2xl bg-white/13 px-3 py-2">
+            <p className="text-[11.5px] font-bold text-white/90">Keep for restock</p>
+            <p className="amount text-[17px] font-extrabold text-[#C8F169]">{naira(keep)}</p>
+          </div>
         </div>
+        {expenses > 0 ? (
+          <p className="mt-2 text-[12.5px] font-semibold text-white/85">
+            Expenses {naira(expenses)}, already taken off your profit
+          </p>
+        ) : null}
       </div>
 
       <div className="flex flex-col gap-4 px-4 pt-4">
-        {/* Quick actions */}
-        <div className="grid grid-cols-4 gap-2">
-          {actions.map(({ label, Icon, onClick, main }) => (
-            <button
-              key={label}
-              type="button"
-              onClick={onClick}
-              className="flex flex-col items-center gap-1.5 text-[12px] font-bold text-[#0F1A14] active:scale-95"
-            >
-              <span
-                className={`flex size-14 items-center justify-center rounded-[18px] border ${
-                  main
-                    ? "border-[#C8F169] bg-[#C8F169] text-[#0B4D35]"
-                    : "border-[#E3EAE6] bg-white text-[#0B4D35]"
-                }`}
-              >
-                <Icon className="size-6" strokeWidth={main ? 2.6 : 2} aria-hidden />
-              </span>
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {/* Stock alert */}
-        {stockAlerts.out + stockAlerts.low > 0 ? (
-          <button
-            type="button"
-            onClick={onGoStock}
-            className="flex items-center gap-3 rounded-2xl bg-[#FDECEC] px-4 py-3 text-left"
-          >
-            <TriangleAlert className="size-5 shrink-0 text-[#D64545]" aria-hidden />
-            <span className="flex-1 text-[14px] font-bold text-[#9A2B2B]">
-              {[
-                stockAlerts.out > 0 ? `${stockAlerts.out} out of stock` : "",
-                stockAlerts.low > 0 ? `${stockAlerts.low} running low` : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-            <ChevronRight className="size-5 text-[#D64545]" aria-hidden />
-          </button>
-        ) : null}
-
-        {/* Waiting for payment */}
-        <div className="card p-4">
-          <div className="mb-1 flex items-center justify-between">
-            <h2 className="text-[15px] font-extrabold text-[#0F1A14]">Waiting for payment</h2>
-            {pending.length > 0 && pendingTotal > 0 ? (
-              <span className="amount text-[13px] font-extrabold text-[#B9770E]">{naira(pendingTotal)}</span>
-            ) : null}
-          </div>
-          {orders === undefined ? (
-            <p className="py-2 text-[14px] text-[#5D6B63]">Loading…</p>
-          ) : pending.length === 0 ? (
-            <p className="py-2 text-[14px] text-[#5D6B63]">Nobody owes you right now.</p>
-          ) : (
-            <ul className="divide-y divide-[#EEF3F0]">
-              {pending.slice(0, 3).map((o) => (
-                <li key={o.order_id}>
-                  <button
-                    type="button"
-                    onClick={() => onOpenOrder(o.order_id)}
-                    className="flex w-full items-center gap-3 py-2.5 text-left"
-                  >
-                    <Initial name={o.customer_name} tone="amber" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14.5px] font-bold text-[#0F1A14]">{o.customer_name}</span>
-                      <span className="block truncate text-[12.5px] text-[#5D6B63]">
-                        {lines(o)} · {shortDate(o.date_key)}
-                      </span>
-                    </span>
-                    <span className="amount shrink-0 text-[15px] font-extrabold text-[#B9770E]">{amountText(o)}</span>
-                    <ChevronRight className="size-4 shrink-0 text-[#93A098]" aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {pending.length > 3 ? (
-            <button type="button" onClick={onGoOrders} className="mt-1 text-[13px] font-bold text-[#11674A]">
-              See all {pending.length}
-            </button>
-          ) : null}
-        </div>
-
-        {/* Recent sales */}
         <div>
-          <div className="mb-1 flex items-center justify-between px-1">
-            <h2 className="text-[15px] font-extrabold text-[#0F1A14]">Recent sales</h2>
-            {sold.length > 0 ? (
-              <button type="button" onClick={onGoOrders} className="text-[13px] font-bold text-[#11674A]">
-                See all
-              </button>
-            ) : null}
-          </div>
-          {sold.length === 0 ? (
-            <p className="px-1 py-2 text-[14px] text-[#5D6B63]">
-              Sales show here after you mark an order as sold.
-            </p>
+          <h2 className="mb-1 px-1 text-[15px] font-extrabold text-[#0F1A14]">
+            Needs you{needs.length > 0 ? ` · ${needs.length}` : ""}
+          </h2>
+          {needs.length === 0 ? (
+            <p className="card px-4 py-4 text-[14px] text-[#5D6B63]">Nothing needs you right now.</p>
           ) : (
             <ul className="card divide-y divide-[#EEF3F0] px-4">
-              {sold.map((o) => (
-                <li key={o.order_id}>
+              {shown.map((n) => (
+                <li key={n.key}>
                   <button
                     type="button"
-                    onClick={() => onOpenOrder(o.order_id)}
-                    className="flex w-full items-center gap-3 py-2.5 text-left"
+                    onClick={() => (n.kind === "order" ? onOpenOrder(n.id) : onOpenProduct(n.id))}
+                    className="flex min-h-14 w-full items-center gap-3 py-2 text-left"
                   >
-                    <Initial name={o.customer_name} tone="green" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14.5px] font-bold text-[#0F1A14]">{o.customer_name}</span>
-                      <span className="block truncate text-[12.5px] text-[#5D6B63]">
-                        {lines(o)} · {shortDate(o.date_key)}
-                      </span>
+                    <span
+                      aria-hidden
+                      className={`flex size-10 shrink-0 items-center justify-center rounded-[13px] text-[15px] font-extrabold ${
+                        n.kind === "order" ? "bg-[#FFF1D9] text-[#8F5A00]" : "bg-[#FDECEC] text-[#B93A3A]"
+                      }`}
+                    >
+                      {n.title.trim().charAt(0).toUpperCase() || "?"}
                     </span>
-                    <span className="amount shrink-0 text-[15px] font-extrabold text-[#11674A]">+{amountText(o)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14.5px] font-bold text-[#0F1A14]">{n.title}</span>
+                      <span className="block truncate text-[12.5px] text-[#556259]">{n.sub}</span>
+                    </span>
+                    {n.amount ? (
+                      <span className="amount shrink-0 text-[15px] font-extrabold text-[#8F5A00]">{n.amount}</span>
+                    ) : (
+                      <ChevronRight className="size-4 shrink-0 text-[#556259]" aria-hidden />
+                    )}
                   </button>
                 </li>
               ))}
             </ul>
           )}
         </div>
+
+        <section className="card p-4" aria-label="This week">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[15px] font-extrabold text-[#0F1A14]">This week</h2>
+            <button
+              type="button"
+              onClick={() => setReportOpen(true)}
+              className="flex min-h-11 items-center text-[13px] font-extrabold text-[#11674A]"
+            >
+              Business report ›
+            </button>
+          </div>
+          {week ? (
+            <>
+              <p className={`text-[13px] font-bold ${week.change >= 0 ? "text-[#047857]" : "text-[#C2410C]"}`}>
+                {weekWords(week.thisWeek, week.lastWeek)}
+              </p>
+              <div className="mt-3">
+                <MiniBars chart={week.chart} height={64} />
+              </div>
+            </>
+          ) : (
+            <p className="mt-2 text-[14px] text-[#5D6B63]">Loading…</p>
+          )}
+        </section>
       </div>
+
+      {reportOpen ? <ReportScreen onClose={() => setReportOpen(false)} onGoStock={onGoStock} /> : null}
     </section>
   );
 }

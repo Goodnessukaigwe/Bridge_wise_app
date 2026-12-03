@@ -1,8 +1,9 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db/dexie";
+import { confirmOnOrderDay, returnOnOrderDay } from "@/lib/db/testUtils";
 import { createProduct } from "@/lib/db/products";
-import { commitConfirmedOrder, commitExpense, commitRestock, createPendingOrder, processReturn } from "@/lib/db/transactions";
+import { commitExpense, commitRestock, createPendingOrder } from "@/lib/db/transactions";
 import { computeReport, ledgerTotals, periodRanges, readiness } from "@/lib/report/compute";
 import { buildReportPrompt, REPORT_SYSTEM_INSTRUCTION } from "@/lib/report/prompt";
 import { buildSummary, coerceAdvice, sanitiseName, validateSummary } from "@/lib/report/summary";
@@ -25,7 +26,7 @@ async function sell(day: string, name: string, skuId: string, qty: number, custo
     items: [{ product_id: skuId, quantity: qty }],
     date_key: day,
   });
-  await commitConfirmedOrder(o.order_id);
+  await confirmOnOrderDay(o.order_id);
   return o;
 }
 
@@ -83,7 +84,7 @@ describe("figures match the ledger", () => {
     const { shoe } = await seed();
     const o = await sell("2026-11-18", "Shoe", shoe.sku_id, 1, "Cy");
     const before = ledgerTotals(await db.ledger_entries.toArray(), periodRanges("week", TODAY).current);
-    await processReturn(o.order_id);
+    await returnOnOrderDay(o.order_id);
     const after = ledgerTotals(await db.ledger_entries.toArray(), periodRanges("week", TODAY).current);
     expect(after.sales).toBe(before.sales - 10000);
     expect(after.salesCount).toBe(before.salesCount - 1);

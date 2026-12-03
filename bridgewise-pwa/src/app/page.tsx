@@ -11,11 +11,12 @@ import { hasAiConsent } from "@/lib/agent/consent";
 import { takeSharedItem } from "@/lib/agent/shareInbox";
 import type { CardOpen } from "@/lib/agent/types";
 import { QuickCaptureModal } from "@/components/capture/QuickCaptureModal";
-import { PocketStatement } from "@/components/finance/PocketStatement";
+import { MoneyScreen } from "@/components/money/MoneyScreen";
+import { DraggableFab } from "@/components/capture/DraggableFab";
+import { ProfileSheet } from "@/components/shell/ProfileSheet";
 import { StockRoom } from "@/components/inventory/StockRoom";
 import { OrderStream, type NewOrderPrefill } from "@/components/orders/OrderStream";
 import { BottomNav, type WorkspaceTab } from "@/components/shell/BottomNav";
-import { TopBar } from "@/components/shell/TopBar";
 import { AccountSheet } from "@/components/shell/AccountSheet";
 import { AuthGate } from "@/components/auth/AuthGate";
 import { StockCheckBanner } from "@/components/inventory/StockCheck";
@@ -35,13 +36,14 @@ export default function Page() {
 function Home() {
   const [tab, setTab] = useState<WorkspaceTab>("home");
   const [openOrder, setOpenOrder] = useState<{ id: string; token: number } | null>(null);
-  const [restockToken, setRestockToken] = useState(0);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [incoming, setIncoming] = useState<Incoming | null>(null);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [customersOpen, setCustomersOpen] = useState(false);
   const [businessOpen, setBusinessOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [openProduct, setOpenProduct] = useState<{ key: string; token: number } | null>(null);
   const [pageId, setPageId] = useState<string | null>(null);
   const [pageOpen, setPageOpen] = useState(false);
   const [newOrderFor, setNewOrderFor] = useState<NewOrderPrefill | null>(null);
@@ -97,32 +99,23 @@ function Home() {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <TopBar
-        dark={tab === "home"}
-        onOpenAssistant={() => setAssistantOpen(true)}
-        onOpenCustomers={() => setCustomersOpen(true)}
-        onOpenBusiness={() => setBusinessOpen(true)}
-        onOpenAccount={() => setAccountOpen(true)}
-      />
       <main className="min-h-0 flex-1 overflow-y-auto">
         <StockCheckBanner />
         <div key={tab} style={{ animation: "tabFadeIn 150ms ease" }}>
           {tab === "home" && (
             <HomeScreen
-              onNewOrder={startNewOrder}
-              onAddStock={() => {
-                setTab("stock");
-                setRestockToken(Date.now());
-              }}
-              onPaste={() => setCaptureOpen(true)}
+              onOpenProfile={() => setProfileOpen(true)}
               onAsk={() => setAssistantOpen(true)}
+              onGoMoney={() => setTab("statement")}
+              onGoStock={() => setTab("stock")}
               onOpenOrder={(id) => {
                 setTab("order");
                 setOpenOrder({ id, token: Date.now() });
               }}
-              onGoOrders={() => setTab("order")}
-              onGoStock={() => setTab("stock")}
-              onGoMoney={() => setTab("statement")}
+              onOpenProduct={(key) => {
+                setTab("stock");
+                setOpenProduct({ key, token: Date.now() });
+              }}
             />
           )}
           {tab === "order" && (
@@ -134,10 +127,11 @@ function Home() {
               onNewOrderConsumed={() => setNewOrderFor(null)}
             />
           )}
-          {tab === "stock" && <StockRoom restockToken={restockToken} />}
-          {tab === "statement" && <PocketStatement onGoStock={() => setTab("stock")} />}
+          {tab === "stock" && <StockRoom openKey={openProduct} />}
+          {tab === "statement" && <MoneyScreen onGoStock={() => setTab("stock")} />}
         </div>
       </main>
+      {tab !== "statement" ? <DraggableFab onClick={startNewOrder} /> : null}
       <BottomNav tab={tab} onTabChange={setTab} />
       {customersOpen ? (
         <CustomersScreen
@@ -163,6 +157,23 @@ function Home() {
         <BusinessSheet onClose={() => setBusinessOpen(false)} />
       ) : null}
       {accountOpen ? <AccountSheet onClose={() => setAccountOpen(false)} /> : null}
+      {profileOpen ? (
+        <ProfileSheet
+          onClose={() => setProfileOpen(false)}
+          onCustomers={() => {
+            setProfileOpen(false);
+            setCustomersOpen(true);
+          }}
+          onBusiness={() => {
+            setProfileOpen(false);
+            setBusinessOpen(true);
+          }}
+          onAccount={() => {
+            setProfileOpen(false);
+            setAccountOpen(true);
+          }}
+        />
+      ) : null}
       {assistantOpen ? (
         <AssistantSheet
           incoming={incoming}

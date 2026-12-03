@@ -1,9 +1,9 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-const STORAGE_KEY = "fab_position";
+const STORAGE_KEY = "fab_position_plus";
 const SIZE = 56; // size-14
 const EDGE_GAP = 20;
 const DEFAULT_BOTTOM = 80;
@@ -32,8 +32,9 @@ function loadPosition(): Resting {
 }
 
 /**
- * Quick Capture FAB. Positioned absolutely inside its offset parent (the app
- * container), draggable, and snaps to the nearest left/right edge on release.
+ * The green plus that starts a new order. Positioned absolutely inside its
+ * offset parent (the app container), draggable, and snaps to the nearest
+ * left/right edge on release. It never leaves the app body or covers the tab bar.
  */
 export function DraggableFab({ onClick }: { onClick: () => void }) {
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -60,9 +61,8 @@ export function DraggableFab({ onClick }: { onClick: () => void }) {
     const container = btnRef.current?.parentElement;
     if (!container) return null;
     const rect = container.getBoundingClientRect();
-    const header = container.querySelector("header")?.getBoundingClientRect();
     const nav = container.querySelector("nav")?.getBoundingClientRect();
-    const minTop = header ? header.bottom - rect.top : 0;
+    const minTop = 0;
     const navH = nav ? rect.bottom - nav.top : 0;
     const maxTop = rect.height - navH - SIZE;
     return { rect, minTop, maxTop: Math.max(minTop, maxTop), navH };
@@ -169,13 +169,13 @@ export function DraggableFab({ onClick }: { onClick: () => void }) {
       onPointerMove={onPointerMove}
       onPointerUp={finish}
       onPointerCancel={finish}
-      aria-label="Ask the OnRecord assistant"
+      aria-label="New order"
       style={style}
-      className={`absolute z-30 flex size-14 select-none items-center justify-center rounded-full bg-[#F59E0B] text-white shadow-[0_4px_14px_rgba(245,158,11,0.4)] ${
+      className={`absolute z-30 flex size-14 select-none items-center justify-center rounded-full bg-[#C8F169] text-[#0B4D35] shadow-[0_8px_16px_-8px_rgba(11,77,53,0.7)] outline-dashed outline-2 outline-offset-4 outline-[#0B4D35]/40 ${
         drag ? "" : "active:scale-95"
       }`}
     >
-      <Sparkles className="size-6" strokeWidth={2.25} aria-hidden />
+      <Plus className="size-7" strokeWidth={2.6} aria-hidden />
     </button>
   );
 }

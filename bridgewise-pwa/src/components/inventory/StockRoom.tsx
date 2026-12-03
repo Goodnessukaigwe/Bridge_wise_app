@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, PackagePlus, Plus, Search, Trash2 } from "lucide-react";
+import { PackagePlus, Plus, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { EmptyState, ShelfArt } from "@/components/ui/Illustrations";
 import { Hint, Sheet } from "@/components/ui/Sheet";
@@ -28,7 +28,6 @@ import {
   numberOrNull,
   parseOptionalNumber,
   priceText,
-  shelfValue,
   typeLabelOf,
   type ProductGroup,
 } from "@/lib/stock/model";
@@ -80,21 +79,17 @@ function ProductCard({
   group,
   index,
   onOpen,
-  onMenu,
-  onRestock,
 }: {
   group: ProductGroup;
   index: number;
   onOpen: () => void;
-  onMenu: () => void;
-  onRestock: () => void;
 }) {
   const health = groupHealth(group);
   const menu = group.kind === "menu";
   const single = group.items[0];
   return (
-    <li className="anim-card flex items-center gap-2 py-3" style={{ ["--i" as string]: Math.min(index, 8) }}>
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+    <li className="anim-card" style={{ ["--i" as string]: Math.min(index, 8) }}>
+      <button type="button" onClick={onOpen} className="flex min-h-16 w-full items-center gap-3 py-3 text-left">
         <span
           className={`flex size-11 shrink-0 items-center justify-center rounded-[14px] text-[16px] font-extrabold ${tileClass(health)}`}
         >
@@ -134,19 +129,6 @@ function ProductCard({
         <span className="shrink-0 text-right">
           <span className="amount block text-[15px] font-extrabold text-[#0F1A14]">{groupPriceText(group)}</span>
         </span>
-      </button>
-      {!group.hasTypes && health === "RED" ? (
-        <button type="button" onClick={onRestock} className="btn btn-success !min-h-9 shrink-0 !rounded-xl !px-3 text-[13px]">
-          Restock
-        </button>
-      ) : null}
-      <button
-        type="button"
-        onClick={onMenu}
-        aria-label={`More for ${group.name}`}
-        className="icon-btn !size-9 shrink-0 rounded-xl text-[#5D6B63] active:bg-[#EEF3F0]"
-      >
-        <Ellipsis className="size-5" aria-hidden />
       </button>
     </li>
   );
@@ -766,7 +748,7 @@ function ProductSheet({
                   <button
                     type="button"
                     onClick={() => onEdit(sku, false)}
-                    className="btn btn-quiet !min-h-9 !rounded-xl !px-3 text-[13px]"
+                    className="btn btn-quiet !min-h-11 !rounded-xl !px-3 text-[13px]"
                   >
                     Edit
                   </button>
@@ -774,7 +756,7 @@ function ProductSheet({
                     <button
                       type="button"
                       onClick={() => onRestock(sku)}
-                      className="btn btn-quiet !min-h-9 !rounded-xl !px-3 text-[13px]"
+                      className="btn btn-quiet !min-h-11 !rounded-xl !px-3 text-[13px]"
                     >
                       <PackagePlus className="size-4" aria-hidden />
                       Add stock
@@ -784,7 +766,7 @@ function ProductSheet({
                     <button
                       type="button"
                       onClick={() => onRemove({ kind: "type", group, sku })}
-                      className="btn btn-quiet !min-h-9 !rounded-xl !px-3 text-[13px] !text-[#B91C1C]"
+                      className="btn btn-quiet !min-h-11 !rounded-xl !px-3 text-[13px] !text-[#B91C1C]"
                     >
                       Remove type
                     </button>
@@ -825,78 +807,60 @@ function ProductSheet({
   );
 }
 
-function CardMenu({
-  group,
-  onClose,
-  onOpen,
-  onEdit,
-  onRestock,
-  onAddType,
-  onMove,
-  onRemove,
-}: {
-  group: ProductGroup;
-  onClose: () => void;
-  onOpen: () => void;
-  onEdit: () => void;
-  onRestock: () => void;
-  onAddType: () => void;
-  onMove: () => void;
-  onRemove: () => void;
-}) {
+// ── The screen ───────────────────────────────────────────────────────────────
+
+function AddChooser({ onClose, onProduct, onStock }: { onClose: () => void; onProduct: () => void; onStock: () => void }) {
   const row =
-    "flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] font-bold text-[#0F1A14] active:bg-[#EEF3F0]";
+    "flex min-h-14 w-full items-center gap-3 rounded-2xl border border-[#E3EAE6] px-3 text-left text-[15px] font-extrabold text-[#0F1A14] active:bg-[#EEF3F0]";
   return (
-    <Sheet title={group.name} onClose={onClose} z={55}>
-      <div className="flex flex-col">
-        <button type="button" className={row} onClick={onOpen}>
-          {group.hasTypes ? "See the types" : "See details"}
+    <Sheet title="Add to your stock" onClose={onClose} z={55}>
+      <div className="flex flex-col gap-2">
+        <button type="button" className={row} onClick={onProduct}>
+          <span className="flex size-9 items-center justify-center rounded-xl bg-[#E4F1EA] text-[#0B4D35]">
+            <Plus className="size-5" aria-hidden />
+          </span>
+          New product
         </button>
-        <button type="button" className={row} onClick={onEdit}>
-          {group.hasTypes ? "Rename product" : "Edit"}
-        </button>
-        {group.kind !== "menu" ? (
-          <button type="button" className={row} onClick={onRestock}>
-            Add new stock
-          </button>
-        ) : null}
-        <button type="button" className={row} onClick={onAddType}>
-          Add a type
-        </button>
-        <button type="button" className={row} onClick={onMove}>
-          Move into another product
-        </button>
-        <button type="button" className={`${row} !text-[#B91C1C]`} onClick={onRemove}>
-          Remove product
+        <button type="button" className={row} onClick={onStock}>
+          <span className="flex size-9 items-center justify-center rounded-xl bg-[#E4F1EA] text-[#0B4D35]">
+            <PackagePlus className="size-5" aria-hidden />
+          </span>
+          New stock came in
         </button>
       </div>
     </Sheet>
   );
 }
 
-// ── The screen ───────────────────────────────────────────────────────────────
-
-type StockFilter = "all" | "YELLOW" | "RED";
-
-export function StockRoom({ restockToken }: { restockToken?: number } = {}) {
+export function StockRoom({
+  restockToken,
+  openKey,
+}: {
+  restockToken?: number;
+  /** Open this product's sheet straight away (from Needs you on Home). */
+  openKey?: { key: string; token: number } | null;
+} = {}) {
   const skus = useSkus();
   const orders = useOrders();
   const [adding, setAdding] = useState(false);
+  const [chooser, setChooser] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
-  const [menuFor, setMenuFor] = useState<string | null>(null);
   const [edit, setEdit] = useState<{ sku: Sku; productLevel: boolean } | null>(null);
   const [typeFor, setTypeFor] = useState<string | null>(null);
   const [moveFor, setMoveFor] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<RemoveTarget | null>(null);
   const [restock, setRestock] = useState<{ skuId: string } | null>(null);
-  const [filter, setFilter] = useState<StockFilter>("all");
   const [query, setQuery] = useState("");
   const [removedNote, setRemovedNote] = useState(false);
 
-  // "Add stock" on Home opens the restock sheet straight away.
   useEffect(() => {
     if (restockToken) setRestock({ skuId: "" });
   }, [restockToken]);
+
+  useEffect(() => {
+    if (openKey) setOpen(openKey.key);
+  }, [openKey]);
 
   useEffect(() => {
     if (!removedNote) return;
@@ -921,21 +885,11 @@ export function StockRoom({ restockToken }: { restockToken?: number } = {}) {
   const q = query.trim().toLowerCase();
   const matches = (g: ProductGroup) =>
     !q || g.name.toLowerCase().includes(q) || g.items.some((s) => typeLabelOf(s).toLowerCase().includes(q));
+  // Finished products first, then running low, then the rest.
   const worst = (g: ProductGroup) => (g.out > 0 ? 0 : g.low > 0 ? 1 : 2);
-  const shownCounted = counted
-    .filter(matches)
-    .filter((g) => filter === "all" || (filter === "RED" ? g.out > 0 : g.low > 0))
-    .sort((a, b) => worst(a) - worst(b) || a.name.localeCompare(b.name));
-  const shownMenu = filter === "all" ? menuItems.filter(matches) : [];
-  const lowN = counted.filter((g) => g.low > 0 && g.out === 0).length;
-  const outN = counted.filter((g) => g.out > 0).length;
-  const chips: { id: StockFilter; label: string; n: number }[] = [
-    { id: "all", label: "All", n: groups.length },
-    { id: "YELLOW", label: "Running low", n: lowN },
-    { id: "RED", label: "Out of stock", n: outN },
-  ];
+  const shownCounted = counted.filter(matches).sort((a, b) => worst(a) - worst(b) || a.name.localeCompare(b.name));
+  const shownMenu = menuItems.filter(matches);
   const openGroup = open ? byKey.get(open) : undefined;
-  const menuGroup = menuFor ? byKey.get(menuFor) : undefined;
   const typeGroup = typeFor ? byKey.get(typeFor) : undefined;
   const moveGroup = moveFor ? byKey.get(moveFor) : undefined;
 
@@ -943,39 +897,32 @@ export function StockRoom({ restockToken }: { restockToken?: number } = {}) {
     return (
       <ul className="card divide-y divide-[#EEF3F0] px-4">
         {list.map((g, i) => (
-          <ProductCard
-            key={g.key}
-            group={g}
-            index={i}
-            onOpen={() => setOpen(g.key)}
-            onMenu={() => setMenuFor(g.key)}
-            onRestock={() => setRestock({ skuId: g.items[0].sku_id })}
-          />
+          <ProductCard key={g.key} group={g} index={i} onOpen={() => setOpen(g.key)} />
         ))}
       </ul>
     );
   }
 
   return (
-    <section className="flex min-h-full flex-col gap-3 px-4 pb-8 pt-2">
+    <section className="flex min-h-full flex-col gap-3 px-4 pb-28 pt-2">
       <div className="flex items-center gap-2">
         <h1 className="page-title flex-1">Stock</h1>
         <button
           type="button"
-          onClick={() => setRestock({ skuId: "" })}
-          disabled={counted.length === 0}
-          className="btn btn-secondary !min-h-10 !rounded-xl !px-3 text-[13px]"
+          onClick={() => setSearchOpen(!searchOpen)}
+          aria-label="Search products"
+          aria-expanded={searchOpen}
+          className="icon-btn border border-[#E3EAE6] bg-white text-[#0B4D35]"
         >
-          <PackagePlus className="size-4" aria-hidden />
-          Add stock
+          <Search className="size-5" aria-hidden />
         </button>
         <button
           type="button"
-          onClick={() => setAdding(true)}
-          className="btn btn-success !min-h-10 !rounded-xl !px-3 text-[13px]"
+          onClick={() => setChooser(true)}
+          aria-label="Add a product or new stock"
+          className="icon-btn bg-[#0B4D35] text-[#C8F169]"
         >
-          <Plus className="size-4" strokeWidth={2.5} aria-hidden />
-          Product
+          <Plus className="size-5" strokeWidth={2.6} aria-hidden />
         </button>
       </div>
 
@@ -985,46 +932,29 @@ export function StockRoom({ restockToken }: { restockToken?: number } = {}) {
         </p>
       ) : null}
 
+      {searchOpen ? (
+        <label className="relative block">
+          <span className="sr-only">Find a product</span>
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-[#556259]" aria-hidden />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Find a product"
+            className="field !pl-10"
+            type="search"
+            autoFocus
+          />
+        </label>
+      ) : null}
+
       {groups.length === 0 ? (
         <EmptyState
           art={<ShelfArt className="w-full" />}
           title="Your shelf is empty"
-          body="Add your first product. You can count its stock, or list it as always available."
+          body="Tap the plus to add your first product. You can count its stock, or list it as always available."
         />
       ) : (
         <>
-          <label className="relative block">
-            <span className="sr-only">Find a product</span>
-            <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-[#93A098]"
-              aria-hidden
-            />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Find a product"
-              className="field !pl-10"
-              type="search"
-            />
-          </label>
-          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5">
-            {chips.map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={() => setFilter(chip.id)}
-                aria-pressed={filter === chip.id}
-                className={`shrink-0 rounded-full border px-3.5 py-1.5 text-[13px] font-bold ${
-                  filter === chip.id
-                    ? "border-[#0B4D35] bg-[#0B4D35] text-white"
-                    : "border-[#E3EAE6] bg-white text-[#5D6B63]"
-                }`}
-              >
-                {chip.label} <span className="amount">{chip.n}</span>
-              </button>
-            ))}
-          </div>
-
           {shownCounted.length > 0 ? renderList(shownCounted) : null}
           {shownMenu.length > 0 ? (
             <div className="flex flex-col gap-1.5">
@@ -1033,51 +963,25 @@ export function StockRoom({ restockToken }: { restockToken?: number } = {}) {
             </div>
           ) : null}
           {shownCounted.length === 0 && shownMenu.length === 0 ? (
-            <p className="card px-4 py-6 text-center text-[14px] text-[#5D6B63]">No products match.</p>
+            <p className="card px-4 py-6 text-center text-[14px] text-[#556259]">No products match.</p>
           ) : null}
-
-          <div className="card flex items-center justify-between px-4 py-3.5">
-            <div>
-              <p className="text-[12.5px] font-semibold text-[#5D6B63]">Value on your shelf</p>
-              <p className="amount text-[20px] font-extrabold text-[#0F1A14]">{naira(shelfValue(skus))}</p>
-            </div>
-            <p className="max-w-[10rem] text-right text-[12px] text-[#93A098]">at cost price, counted products only</p>
-          </div>
         </>
       )}
 
-      {adding ? <ProductFormSheet onClose={() => setAdding(false)} /> : null}
-
-      {menuGroup ? (
-        <CardMenu
-          group={menuGroup}
-          onClose={() => setMenuFor(null)}
-          onOpen={() => {
-            setMenuFor(null);
-            setOpen(menuGroup.key);
+      {chooser ? (
+        <AddChooser
+          onClose={() => setChooser(false)}
+          onProduct={() => {
+            setChooser(false);
+            setAdding(true);
           }}
-          onEdit={() => {
-            setMenuFor(null);
-            setEdit({ sku: menuGroup.items[0], productLevel: menuGroup.hasTypes });
-          }}
-          onRestock={() => {
-            setMenuFor(null);
-            setRestock({ skuId: menuGroup.items[0].sku_id });
-          }}
-          onAddType={() => {
-            setMenuFor(null);
-            setTypeFor(menuGroup.key);
-          }}
-          onMove={() => {
-            setMenuFor(null);
-            setMoveFor(menuGroup.key);
-          }}
-          onRemove={() => {
-            setMenuFor(null);
-            setRemoveTarget({ kind: "product", group: menuGroup });
+          onStock={() => {
+            setChooser(false);
+            setRestock({ skuId: "" });
           }}
         />
       ) : null}
+      {adding ? <ProductFormSheet onClose={() => setAdding(false)} /> : null}
 
       {openGroup ? (
         <ProductSheet
