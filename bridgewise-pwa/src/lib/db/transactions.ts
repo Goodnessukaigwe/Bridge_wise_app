@@ -17,6 +17,7 @@ import {
   walkInName,
 } from "@/lib/ai/identity";
 import { upsertCustomer } from "@/lib/db/customers";
+import { retryOnAbort } from "@/lib/db/retry";
 import {
   effectiveLowStockThreshold,
   isActive,
@@ -369,7 +370,7 @@ export async function commitRestock(
   }
   const dateKey = input.date_key ?? todayDateKey();
 
-  return db.transaction(
+  return retryOnAbort(() => db.transaction(
     "rw",
     [db.inventory, db.ledger_entries, db.daily_statements],
     async () => {
@@ -418,7 +419,7 @@ export async function commitRestock(
       await recalculateDailyPocketStatement(dateKey);
       return { txn_id, sku_id: sku.sku_id, qty };
     },
-  );
+  ));
 }
 
 /** Order lines from vendor input. A line with no usable product keeps its name and price only. */
@@ -662,7 +663,7 @@ export async function commitConfirmedOrder(
 ): Promise<CommitOrderResult> {
   const saleDay = opts.date_key ?? todayDateKey();
   try {
-    return await db.transaction(
+    return await retryOnAbort(() => db.transaction(
       "rw",
       [db.orders, db.inventory, db.ledger_entries, db.daily_statements],
       async () => {
@@ -741,7 +742,7 @@ export async function commitConfirmedOrder(
 
         return { ok: true, outcome: "committed", order_id: order.order_id };
       },
-    );
+    ));
   } catch (error) {
     const aborted = asConfirmAborted(error);
     if (aborted) {

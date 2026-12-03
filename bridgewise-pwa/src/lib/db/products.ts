@@ -1,3 +1,4 @@
+import { retryOnAbort } from "@/lib/db/retry";
 import { db, LOW_STOCK_THRESHOLD, skuId, toIdToken, variantFromSkuId } from "@/lib/db/dexie";
 import {
   fullName,
@@ -135,7 +136,7 @@ export async function createProduct(input: CreateProductInput): Promise<Sku[]> {
     checkWhole(t.qty, "How many");
   }
 
-  return db.transaction("rw", db.inventory, async () => {
+  return retryOnAbort(() => db.transaction("rw", db.inventory, async () => {
     const taken = new Set<string>();
     if (types.length === 0) {
       const id = await uniqueSkuId(skuId(name, "Std"), taken);
@@ -180,7 +181,7 @@ export async function createProduct(input: CreateProductInput): Promise<Sku[]> {
       out.push(rec);
     }
     return out;
-  });
+  }));
 }
 
 /** Older single-record API (the assistant and older tests). Every field is optional. */

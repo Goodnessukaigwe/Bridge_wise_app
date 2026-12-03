@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Hint, Sheet } from "@/components/ui/Sheet";
+import { describeDbError } from "@/lib/db/retry";
 import { commitRestock } from "@/lib/db/transactions";
 import {
   groupKey,
@@ -92,7 +93,7 @@ export function RestockSheet({
       onSaved?.();
       onClose();
     } catch (err) {
-      setHint(err instanceof Error ? err.message : "Could not add the stock. Please try again.");
+      setHint(describeDbError(err, "Could not add the stock. Please try again."));
     } finally {
       setBusy(false);
     }

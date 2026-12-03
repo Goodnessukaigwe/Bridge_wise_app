@@ -15,6 +15,7 @@ import {
   updateSku,
   type ProductTypeInput,
 } from "@/lib/db/products";
+import { describeDbError } from "@/lib/db/retry";
 import { sevenDayVelocityFromOrders } from "@/lib/db/transactions";
 import {
   costText,
@@ -281,7 +282,7 @@ function ProductFormSheet({ onClose }: { onClose: () => void }) {
       });
       onClose();
     } catch (err) {
-      setHint(err instanceof Error ? err.message : "Could not save this product. Please try again.");
+      setHint(describeDbError(err, "Could not save this product. Please try again."));
     } finally {
       setBusy(false);
     }
