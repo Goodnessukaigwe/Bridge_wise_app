@@ -1,9 +1,12 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { PayCard } from "@/components/shop/PayCard";
+import { AboutShop } from "@/components/shop/AboutShop";
+import { PayFlow } from "@/components/shop/PayFlow";
+import { ReportShop } from "@/components/shop/ReportShop";
 import { SHOP } from "@/lib/shop/config";
-import { buildWhatsAppMessage, cartTotal, formatNaira, whatsAppLink, type MessageLine } from "@/lib/shop/message";
+import { formatPhoneDisplay } from "@/lib/whatsapp";
+import { buildWhatsAppMessage, cartTotal, formatNaira, type MessageLine } from "@/lib/shop/message";
 import type { PublicItem, PublicShop } from "@/lib/shop/types";
 
 /**
@@ -163,6 +166,8 @@ export function ShopClient({ slug, shop }: { slug: string; shop: PublicShop }) {
     }
   }
 
+  // Whether the shop has payment details to show (the server holds them back unless display is on). The accounts are fetched only at step 2.
+  const hasBank = shop.has_pay && !!shop.about;
   const waText = sent ? buildWhatsAppMessage({ name: name.trim(), code: sent.code, lines: sent.lines, total: sent.total, hasUnpriced: sent.hasUnpriced }) : "";
 
   return (
@@ -172,6 +177,8 @@ export function ShopClient({ slug, shop }: { slug: string; shop: PublicShop }) {
         <h1 className="text-[24px] font-extrabold leading-tight tracking-tight">{shop.business_name || "Our shop"}</h1>
         <p className="mt-1 text-[15px] text-white/85">Pick what you want and send your order.</p>
       </header>
+
+      {step === "pick" ? <AboutShop shop={shop} /> : null}
 
       {step === "pick" ? (
         <>
@@ -333,13 +340,7 @@ export function ShopClient({ slug, shop }: { slug: string; shop: PublicShop }) {
               <p className="rounded-2xl bg-[#FFF1D9] px-4 py-3 text-[14.5px] font-semibold text-[#7A4300]">{sent.note}</p>
             </>
           )}
-          <a
-            href={whatsAppLink(shop.whatsapp_number, waText)}
-            rel="noopener"
-            className="flex min-h-16 items-center justify-center rounded-2xl bg-[#1FAA59] px-4 text-center text-[18px] font-extrabold text-white"
-          >
-            Send on WhatsApp
-          </a>
+
           <ul className="divide-y divide-[#E3EAE6] rounded-2xl border border-[#E3EAE6] px-4 text-[15px]">
             {sent.lines.map((l, i) => (
               <li key={i} className="flex justify-between gap-3 py-2.5">
@@ -356,18 +357,23 @@ export function ShopClient({ slug, shop }: { slug: string; shop: PublicShop }) {
             </li>
           </ul>
           <p className="text-[13px] text-[#556259]">Prices and availability are confirmed by the shop.</p>
-          <PayCard
-            accounts={shop.pay ?? []}
+          <PayFlow
+            slug={slug}
+            shopName={shop.business_name}
+            phoneText={formatPhoneDisplay(shop.whatsapp_number)}
+            area={shop.about?.area ?? ""}
+            whatsapp={shop.whatsapp_number}
+            messageText={waText}
+            hasPay={hasBank}
             total={sent.total}
             hasUnpriced={sent.hasUnpriced}
             code={sent.code}
-            whatsapp={shop.whatsapp_number}
-            shopName={shop.business_name}
           />
         </section>
       ) : null}
 
       <footer className="mt-auto px-5 pt-8 text-center text-[12.5px] text-[#556259]">Made with OnRecord</footer>
+      <ReportShop slug={slug} />
 
       {step === "pick" && count > 0 ? (
         <div className="fixed inset-x-0 bottom-0 z-10 flex justify-center border-t border-[#E3EAE6] bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">

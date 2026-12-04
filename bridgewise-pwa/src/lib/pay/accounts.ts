@@ -88,15 +88,17 @@ export function publicAccounts(p: PaySettings | undefined | null): PublicAccount
  * The message the vendor sends to a customer who has not paid yet. Null when
  * the vendor has no account to share or has switched the messages off.
  */
-export function paymentDetailsMessage(input: { customer?: string | null; total: number | null; settings: PaySettings | null | undefined }): string | null {
+export function paymentDetailsMessage(input: { customer?: string | null; total: number | null; settings: PaySettings | null | undefined; shopName?: string | null }): string | null {
   const s = input.settings;
   if (!s || !s.useInMessages) return null;
   const accs = ordered(s).filter((a) => a.number.trim() || a.name.trim());
   if (accs.length === 0) return null;
   const who = (input.customer ?? "").trim();
-  const hello = who ? `Hello ${who}, thank you for your order.` : "Hello, thank you for your order.";
+  const shop = (input.shopName ?? "").trim();
+  const order = shop ? `thank you for your order from ${shop}.` : "thank you for your order.";
+  const hello = who ? `Hello ${who}, ${order}` : `Hello, ${order}`;
   const total = input.total && input.total > 0 ? ` Your total is ${naira(input.total)}.` : "";
   const [first, ...rest] = accs;
   const more = rest.length ? ` You can also pay to ${rest.map(payLine).join(" or ")}.` : "";
-  return `${hello}${total} Please pay to ${payLine(first)}.${more} Send the alert here after paying.`;
+  return `${hello}${total} Please pay to ${payLine(first)}.${more} Please confirm with me on this chat before you pay. Send the alert here after paying.`;
 }

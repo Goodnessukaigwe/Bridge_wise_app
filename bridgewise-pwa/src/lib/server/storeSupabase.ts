@@ -140,10 +140,11 @@ export function supabaseStore(): ServerStore {
             ? await db.from("storefronts").update(r).eq("user_id", userId).select("*").single()
             : await db.from("storefronts").insert({ user_id: userId, slug, ...r }).select("*").single();
         let res = await run(row);
-        if (res.error && "pay_accounts" in row && /pay_accounts/.test(res.error.message ?? "")) {
-          const { pay_accounts: _skip, ...rest } = row;
-          void _skip;
-          res = await run(rest);
+        if (res.error && /pay_accounts|shop_info/.test(res.error.message ?? "")) {
+          const { pay_accounts: _a, shop_info: _b, ...rest } = row as Record<string, unknown>;
+          void _a;
+          void _b;
+          res = await run(rest as typeof row);
         }
         return check(res, existing ? "shop_update" : "shop_create") as Storefront;
       },
@@ -153,6 +154,11 @@ export function supabaseStore(): ServerStore {
           await db.from("storefronts").update({ slug: newSlug, rotated_at: now, updated_at: now }).eq("user_id", userId).select("*").maybeSingle(),
           "shop_rotate",
         ) as Storefront | null;
+      },
+    },
+    reports: {
+      async create(r) {
+        check(await db.from("shop_reports").insert(r), "report_create");
       },
     },
     buyerOrders: {

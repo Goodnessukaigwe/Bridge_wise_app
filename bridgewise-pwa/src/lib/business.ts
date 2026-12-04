@@ -2,6 +2,7 @@
 
 import { db } from "@/lib/db/dexie";
 import { normalisePay, type PaySettings } from "@/lib/pay/accounts";
+import { normaliseIdentity, type ShopIdentity } from "@/lib/pay/identity";
 
 const KEY = "onrecord_business";
 /** Fired on window when business details change (including from sync). */
@@ -16,6 +17,8 @@ export type Business = {
   logoH?: number;
   /** Where customers should pay. Saved with the business details, so it syncs like them. */
   pay?: PaySettings;
+  /** Shop details for buyers: area and city, landmark, link and the display switch. */
+  shop?: ShopIdentity;
 };
 
 export function loadBusiness(): Business | null {
@@ -28,7 +31,8 @@ export function loadBusiness(): Business | null {
     const phone = typeof b.phone === "string" ? b.phone : "";
     // Every detail is optional, but an empty record is the same as none.
     const pay = b.pay ? normalisePay(b.pay) : undefined;
-    if (!name.trim() && !phone.trim() && typeof b.logo !== "string" && !(pay && pay.accounts.length > 0)) return null;
+    const shop = b.shop ? normaliseIdentity(b.shop) : undefined;
+    if (!name.trim() && !phone.trim() && typeof b.logo !== "string" && !(pay && pay.accounts.length > 0) && !shop?.area) return null;
     return {
       name,
       phone: typeof b.phone === "string" ? b.phone : "",
@@ -36,6 +40,7 @@ export function loadBusiness(): Business | null {
       logoW: b.logoW,
       logoH: b.logoH,
       ...(pay ? { pay } : {}),
+      ...(shop ? { shop } : {}),
     };
   } catch {
     return null;
@@ -57,7 +62,7 @@ export function storeBusinessLocal(b: Business): boolean {
 export function saveBusiness(b: Business): boolean {
   if (!storeBusinessLocal(b)) return false;
   void db.business_profile
-    .put({ id: "business", name: b.name, phone: b.phone, logo: b.logo, logoW: b.logoW, logoH: b.logoH, ...(b.pay ? { pay: b.pay } : {}) })
+    .put({ id: "business", name: b.name, phone: b.phone, logo: b.logo, logoW: b.logoW, logoH: b.logoH, ...(b.pay ? { pay: b.pay } : {}), ...(b.shop ? { shop: b.shop } : {}) })
     .catch(() => {});
   return true;
 }

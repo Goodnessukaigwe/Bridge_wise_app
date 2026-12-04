@@ -6,12 +6,14 @@ import { POST as ackPost } from "@/app/api/store/inbox/ack/route";
 import { GET as meGet } from "@/app/api/store/me/route";
 import { POST as publishPost } from "@/app/api/store/publish/route";
 import { POST as rotatePost } from "@/app/api/store/rotate/route";
+import { GET as payGet } from "@/app/api/store/[slug]/pay/route";
+import { POST as reportPost } from "@/app/api/store/[slug]/report/route";
 import { setMailerForTests, type Mail } from "@/lib/server/mailer";
 import { setPushSenderForTests } from "@/lib/server/shopNotify";
 import { memoryStore } from "@/lib/server/storeMemory";
 import { setStoreForTests } from "@/lib/server/store";
 import { signAccess } from "@/lib/server/tokens";
-import { SHOP } from "@/lib/shop/config";
+import { REPORT_REASONS, SHOP } from "@/lib/shop/config";
 import type { PublishItem } from "@/lib/shop/types";
 
 beforeAll(() => {
@@ -76,6 +78,10 @@ const ipReq = (slug: string, body: unknown, ip = "1.1.1.1") =>
 
 const getShop = (slug: string, ip = "2.2.2.2") =>
   publicGet(new Request(`http://x/api/store/${slug}`, { headers: { "x-forwarded-for": ip } }), { params: Promise.resolve({ slug }) });
+
+/** The accounts, as a buyer's phone asks for them at step 2. They are never in the shop page's own data. */
+const payOf = async (slug: string, ip = "3.3.3.3") =>
+  ((await (await payGet(new Request(`http://x/api/store/${slug}/pay`, { headers: { "x-forwarded-for": ip } }), { params: Promise.resolve({ slug }) })).json()) as { accounts?: unknown }).accounts;
 
 async function publicItems(slug: string) {
   const r = await getShop(slug);
@@ -370,37 +376,42 @@ describe("notifications never stop an order", () => {
 describe("payment details on the shop link", () => {
   const ACCOUNTS = [
     { bank: "GTBank", number: "0123456789", name: "Goody Chops" },
-    { bank: "OPay", number: "8031234567", name: "Goody Chops" },
+    { bank: "OPay", number: "9087654321", name: "Goody Chops" },
   ];
 
+  const withInfo = (extra: Record<string, unknown>) => publish(tokenA, { shop_info: { show: true, area: "Wuse 2, Abuja", landmark: "", link: "" }, ...extra });
+
   it("a buyer sees only the accounts the phone published, and nothing private", async () => {
-    const { json } = await publish(tokenA, { pay_accounts: ACCOUNTS });
+    const { json } = await withInfo({ pay_accounts: ACCOUNTS });
     const shop = await (await getShop(json.slug)).json();
-    expect(shop.pay).toEqual(ACCOUNTS);
+    expect(shop.has_pay).toBe(true);
+    expect(await payOf(json.slug)).toEqual(ACCOUNTS);
+    // The shop page itself never carries the accounts.
+    expect(JSON.stringify(shop)).not.toMatch(/0123456789|9087654321|GTBank|OPay/);
     const text = JSON.stringify(shop);
     expect(text).not.toMatch(/cost|stock|profit|sku_id|Palm_oil_Std/i);
   });
 
   it("no accounts published means none shown, and switching them off removes them", async () => {
     const { json } = await publish();
-    expect((await (await getShop(json.slug)).json()).pay).toEqual([]);
-    await publish(tokenA, { pay_accounts: ACCOUNTS });
-    expect((await (await getShop(json.slug)).json()).pay).toHaveLength(2);
+    expect((await payOf(json.slug))).toEqual([]);
+    await withInfo({ pay_accounts: ACCOUNTS });
+    expect((await payOf(json.slug))).toHaveLength(2);
     // The phone sends an empty list once 'Show on my shop link' is switched off.
-    await publish(tokenA, { pay_accounts: [] });
-    expect((await (await getShop(json.slug)).json()).pay).toEqual([]);
+    await withInfo({ pay_accounts: [] });
+    expect((await payOf(json.slug))).toEqual([]);
   });
 
   it("a republish that does not mention accounts keeps them", async () => {
-    const { json } = await publish(tokenA, { pay_accounts: ACCOUNTS });
+    const { json } = await withInfo({ pay_accounts: ACCOUNTS });
     await publishPost(authed(tokenA, { enabled: true, whatsapp_number: "08031234567", items: ITEMS }));
-    expect((await (await getShop(json.slug)).json()).pay).toHaveLength(2);
+    expect((await payOf(json.slug))).toHaveLength(2);
   });
 
   it("cleans what is sent: digits only in the number, three accounts at most, no markup", async () => {
     const many = Array.from({ length: 6 }, (_, i) => ({ bank: `<b>Bank ${i}</b>`, number: `01234 5678-9${i}`, name: "Ada <script>" }));
-    const { json } = await publish(tokenA, { pay_accounts: many });
-    const pay = (await (await getShop(json.slug)).json()).pay as { bank: string; number: string; name: string }[];
+    const { json } = await withInfo({ pay_accounts: many });
+    const pay = (await payOf(json.slug)) as { bank: string; number: string; name: string }[];
     expect(pay).toHaveLength(3);
     expect(pay[0].number).toBe("0123456789" + "0");
     expect(JSON.stringify(pay)).not.toMatch(/[<>]/);
@@ -408,8 +419,118 @@ describe("payment details on the shop link", () => {
   });
 
   it("another vendor's link never shows these accounts", async () => {
-    await publish(tokenA, { pay_accounts: ACCOUNTS });
+    await withInfo({ pay_accounts: ACCOUNTS });
     const b = await publish(tokenB);
-    expect((await (await getShop(b.json.slug)).json()).pay).toEqual([]);
+    expect((await payOf(b.json.slug))).toEqual([]);
+  });
+});
+
+
+describe("shop details on the shop link", () => {
+  const ACCOUNTS = [{ bank: "GTBank", number: "0123456789", name: "Goody Chops" }];
+  const INFO = { show: true, area: "Wuse 2, Abuja", landmark: "Beside the market", link: "https://instagram.com/goody" };
+  const shopJson = async (slug: string) => (await getShop(slug)).json();
+
+  it("shows 'About this shop' details and the bank details only when the shop switched display on and filled in the basics", async () => {
+    const { json } = await publish(tokenA, { pay_accounts: ACCOUNTS, shop_info: INFO });
+    const shop = await shopJson(json.slug);
+    expect(shop.about).toMatchObject({ area: "Wuse 2, Abuja", landmark: "Beside the market", link: "https://instagram.com/goody" });
+    expect(shop.has_pay).toBe(true);
+    expect(await payOf(json.slug)).toEqual(ACCOUNTS);
+    expect(JSON.stringify(shop)).not.toMatch(/0123456789|GTBank/);
+  });
+
+  it("holds the bank details back, even if a phone sent them, when display is off or details are missing", async () => {
+    const off = await publish(tokenA, { pay_accounts: ACCOUNTS, shop_info: { ...INFO, show: false } });
+    let shop = await shopJson(off.json.slug);
+    expect(shop.about).toBeNull();
+    expect(shop.has_pay).toBe(false);
+    expect(await payOf(off.json.slug)).toEqual([]);
+    expect(JSON.stringify(shop)).not.toMatch(/Wuse|0123456789|instagram/);
+    await publish(tokenA, { pay_accounts: ACCOUNTS, shop_info: { ...INFO, area: "" } });
+    shop = await shopJson(off.json.slug);
+    expect(shop.about).toBeNull();
+    expect(shop.has_pay).toBe(false);
+    expect(await payOf(off.json.slug)).toEqual([]);
+    await publish(tokenA, { pay_accounts: ACCOUNTS, shop_info: INFO, business_name: "" });
+    expect((await payOf(off.json.slug))).toEqual([]);
+    // A number that is not a Nigerian mobile number also keeps them hidden.
+    await publish(tokenA, { pay_accounts: ACCOUNTS, shop_info: INFO, business_name: "Goody chops", whatsapp_number: "+44 7700 900123" });
+    expect((await payOf(off.json.slug))).toEqual([]);
+  });
+
+  it("an older phone that sends no shop details never shows bank details", async () => {
+    const { json } = await publish(tokenA, { pay_accounts: ACCOUNTS });
+    const shop = await shopJson(json.slug);
+    expect(shop.about).toBeNull();
+    expect(shop.has_pay).toBe(false);
+    expect(await payOf(json.slug)).toEqual([]);
+  });
+
+  it("'email_confirmed' is true only once the sign-up code was entered, and the email address is never sent", async () => {
+    const { json } = await publish(tokenA, { shop_info: INFO });
+    expect((await shopJson(json.slug)).about.email_confirmed).toBe(false);
+    await mem.store.users.update(userA, { email_verified_at: new Date().toISOString() });
+    const shop = await shopJson(json.slug);
+    expect(shop.about.email_confirmed).toBe(true);
+    const text = JSON.stringify(shop);
+    expect(text).not.toContain("a@example.com");
+    expect(text).not.toMatch(/example\.com|"email"/);
+  });
+
+  it("never says verified, trusted or safe, and never shows a cost, stock or profit figure", async () => {
+    await mem.store.users.update(userA, { email_verified_at: new Date().toISOString() });
+    const { json } = await publish(tokenA, { pay_accounts: ACCOUNTS, shop_info: INFO });
+    const text = JSON.stringify(await shopJson(json.slug));
+    expect(text).not.toMatch(/verified|trusted|\bsafe\b/i);
+    expect(text).not.toMatch(/cost|stock|profit|sku_id|Palm_oil_Std/i);
+  });
+
+  it("cleans the details: no markup, and only web addresses for the link", async () => {
+    const { json } = await publish(tokenA, { shop_info: { show: true, area: "<b>Wuse 2</b>, Abuja", landmark: "x", link: "javascript:alert(1)" } });
+    const about = (await shopJson(json.slug)).about;
+    expect(about.area).not.toMatch(/[<>]/);
+    expect(about.link).toBe("");
+    expect((await publishPost(authed(tokenA, { enabled: true, whatsapp_number: "08031234567", items: ITEMS, shop_info: "nope" }))).status).toBe(400);
+  });
+});
+
+describe("reporting a shop", () => {
+  let slug: string;
+  beforeEach(async () => {
+    slug = (await publish()).json.slug;
+  });
+  const report = (body: unknown, ip = "9.9.9.9", s = slug) =>
+    reportPost(new Request(`http://x/api/store/${s}/report`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip }, body: JSON.stringify(body) }), { params: Promise.resolve({ slug: s }) });
+
+  it("saves a report with a reason, an optional note and an optional contact", async () => {
+    const res = await report({ reason: REPORT_REASONS[0], note: "I paid <b>twice</b>", contact: "08030000000" });
+    expect(res.status).toBe(200);
+    expect(mem.reports).toHaveLength(1);
+    expect(mem.reports[0]).toMatchObject({ user_id: userA, reason: REPORT_REASONS[0], contact: "08030000000" });
+    expect(mem.reports[0].note).not.toMatch(/[<>]/);
+    expect(mem.reports[0].ip_hash).not.toContain("9.9.9.9");
+    expect((await report({ reason: REPORT_REASONS[4] }, "8.8.8.8")).status).toBe(200); // note and contact are optional
+  });
+  it("refuses a reason that is not on the list, and an unknown or replaced link", async () => {
+    expect((await report({ reason: "anything I like" })).status).toBe(400);
+    expect((await report({})).status).toBe(400);
+    expect((await report({ reason: REPORT_REASONS[0] }, "7.7.7.7", "x".repeat(32))).status).toBe(404);
+    expect(mem.reports).toHaveLength(0);
+  });
+  it("the hidden field catches bots: they are told it worked and nothing is saved", async () => {
+    const res = await report({ reason: REPORT_REASONS[0], website: "http://spam.example" });
+    expect(res.status).toBe(200);
+    expect(mem.reports).toHaveLength(0);
+  });
+  it("limits how many one person can send", async () => {
+    for (let i = 0; i < SHOP.reportIp.limit; i += 1) expect((await report({ reason: REPORT_REASONS[0] }, "5.5.5.5")).status).toBe(200);
+    expect((await report({ reason: REPORT_REASONS[0] }, "5.5.5.5")).status).toBe(429);
+    expect(mem.reports).toHaveLength(SHOP.reportIp.limit);
+    expect((await report({ reason: REPORT_REASONS[0] }, "6.6.6.6")).status).toBe(200); // someone else can still report
+  });
+  it("limits how many reports one link can collect in a day", async () => {
+    for (let i = 0; i < SHOP.reportLink.limit; i += 1) expect((await report({ reason: REPORT_REASONS[0] }, `10.0.0.${i}`)).status).toBe(200);
+    expect((await report({ reason: REPORT_REASONS[0] }, "10.0.1.1")).status).toBe(429);
   });
 });

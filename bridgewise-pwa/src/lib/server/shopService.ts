@@ -1,11 +1,14 @@
 import { createHmac, randomBytes } from "node:crypto";
-import { SHOP } from "@/lib/shop/config";
+import { nigerianMobile, normaliseLink } from "@/lib/pay/identity";
+import { REPORT_REASONS, SHOP } from "@/lib/shop/config";
 import type {
   BuyerLine,
   InboxOrder,
   OrderRequest,
+  PublicAbout,
   PublicAccount,
   PublicItem,
+  ShopInfo,
   PublicShop,
   Storefront,
   StoredItem,
@@ -71,6 +74,8 @@ export type PublishInput = {
   items?: unknown;
   /** The accounts to show buyers. The phone only sends the ones switched on. */
   pay_accounts?: unknown;
+  /** Shop details for buyers: { show, area, landmark, link }. */
+  shop_info?: unknown;
 };
 
 export type PublishResult =
@@ -124,6 +129,18 @@ export function cleanPayAccounts(raw: unknown): PublicAccount[] | null {
   return out;
 }
 
+/** The shop details a vendor chose to show. The link must be a plain web address. */
+export function cleanShopInfo(raw: unknown): ShopInfo | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  return {
+    show: r.show === true,
+    area: oneLine(r.area, 80),
+    landmark: oneLine(r.landmark, 80),
+    link: normaliseLink(typeof r.link === "string" ? r.link : "") ?? "",
+  };
+}
+
 export async function publishShop(store: ServerStore, userId: string, input: PublishInput): Promise<PublishResult> {
   const existing = await store.shop.get(userId);
   const whatsapp =
@@ -146,6 +163,11 @@ export async function publishShop(store: ServerStore, userId: string, input: Pub
     const pay = cleanPayAccounts(input.pay_accounts);
     if (!pay) return { ok: false, error: "bad_items" };
     patch.pay_accounts = pay;
+  }
+  if (input.shop_info !== undefined) {
+    const info = cleanShopInfo(input.shop_info);
+    if (!info) return { ok: false, error: "bad_items" };
+    patch.shop_info = info;
   }
   const row = await store.shop.save(userId, existing?.slug ?? newSlug(), patch);
   return { ok: true, slug: row.slug, enabled: row.enabled, updated_at: row.updated_at };
@@ -193,7 +215,38 @@ export async function publicShop(store: ServerStore, slug: string): Promise<Publ
   if (!SLUG_OK.test(slug)) return null;
   const row = await store.shop.bySlug(slug);
   if (!row || !row.enabled) return null;
-  return { business_name: row.business_name, whatsapp_number: row.whatsapp_number, items: toPublic(row.items), pay: (row.pay_accounts ?? []).map((a) => ({ bank: a.bank, number: a.number, name: a.name })) };
+  // The shop's own words, shown only when the vendor switched display on and filled in the basics.
+  // Bank details are held back unless that is so, even if a phone sent them. The email address is never included.
+  const info = row.shop_info;
+  const complete = !!info && info.show && !!row.business_name.trim() && !!nigerianMobile(row.whatsapp_number) && !!info.area.trim();
+  let about: PublicAbout | null = null;
+  if (complete && info) {
+    const owner = await store.users.byId(row.user_id).catch(() => null);
+    about = { area: info.area, landmark: info.landmark, link: info.link, email_confirmed: !!owner?.email_verified_at };
+  }
+  return {
+    business_name: row.business_name,
+    whatsapp_number: row.whatsapp_number,
+    items: toPublic(row.items),
+    has_pay: !!about && (row.pay_accounts ?? []).length > 0,
+    about,
+  };
+}
+
+/**
+ * The shop's bank details, handed out only when asked for (after the buyer's
+ * 'Before you pay' step), so they are not in the page itself. They are still
+ * public to anyone who has the link and asks: this is a prompt, not a lock.
+ * Held back unless the shop details are complete and switched on for display.
+ */
+export async function publicPay(store: ServerStore, slug: string): Promise<PublicAccount[] | null> {
+  if (!SLUG_OK.test(slug)) return null;
+  const row = await store.shop.bySlug(slug);
+  if (!row || !row.enabled) return null;
+  const info = row.shop_info;
+  const complete = !!info && info.show && !!row.business_name.trim() && !!nigerianMobile(row.whatsapp_number) && !!info.area.trim();
+  if (!complete) return [];
+  return (row.pay_accounts ?? []).map((a) => ({ bank: a.bank, number: a.number, name: a.name }));
 }
 
 // ── Placing an order (buyer) ─────────────────────────────────────────────────
@@ -343,6 +396,37 @@ export async function ack(store: ServerStore, userId: string, ids: unknown): Pro
   const clean = ids.filter((x): x is string => typeof x === "string" && UUID.test(x)).slice(0, 100);
   await store.buyerOrders.ack(userId, clean);
   return clean.length;
+}
+
+// ── Reports (buyer) ──────────────────────────────────────────────────────────
+
+export type ReportResult = { ok: true } | { ok: false; error: "not_available" | "throttled" | "bad_request" };
+
+/**
+ * A buyer reports a shop. It is only stored: there is no admin screen. A hidden
+ * field catches bots (they are told it worked and nothing is saved), and the
+ * limits stop one person filling the table.
+ */
+export async function reportShop(store: ServerStore, slug: string, body: unknown, ip: string): Promise<ReportResult> {
+  if (!SLUG_OK.test(slug)) return { ok: false, error: "not_available" };
+  const ipKey = hashIp(ip);
+  if (!(await store.hitRateLimit(`shop:report:ip:${ipKey}`, SHOP.reportIp.limit, SHOP.reportIp.windowSeconds))) return { ok: false, error: "throttled" };
+  const shop = await store.shop.bySlug(slug);
+  if (!shop || !shop.enabled) return { ok: false, error: "not_available" };
+  if (!(await store.hitRateLimit(`shop:report:link:${shop.user_id}`, SHOP.reportLink.limit, SHOP.reportLink.windowSeconds))) return { ok: false, error: "throttled" };
+  if (!body || typeof body !== "object" || Array.isArray(body)) return { ok: false, error: "bad_request" };
+  const b = body as Record<string, unknown>;
+  if (typeof b.website === "string" && b.website.trim() !== "") return { ok: true }; // a bot: say thanks, save nothing
+  const reason = typeof b.reason === "string" ? b.reason : "";
+  if (!(REPORT_REASONS as readonly string[]).includes(reason)) return { ok: false, error: "bad_request" };
+  await store.reports.create({
+    user_id: shop.user_id,
+    reason,
+    note: oneLine(b.note, SHOP.reportNoteMax),
+    contact: oneLine(b.contact, SHOP.reportContactMax),
+    ip_hash: ipKey,
+  });
+  return { ok: true };
 }
 
 export type { Storefront };

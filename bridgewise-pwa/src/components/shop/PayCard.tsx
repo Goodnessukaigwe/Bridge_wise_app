@@ -63,6 +63,7 @@ export function PayCard({
   code,
   whatsapp,
   shopName,
+  reminder,
 }: {
   accounts: PublicAccount[];
   total: number;
@@ -70,6 +71,8 @@ export function PayCard({
   code: string | null;
   whatsapp: string;
   shopName: string;
+  /** A line shown above the account number, such as 'Confirm these details with the shop before paying.' */
+  reminder?: string;
 }) {
   if (accounts.length === 0) {
     return (
@@ -84,6 +87,7 @@ export function PayCard({
     <section className="flex flex-col gap-3" aria-label="Pay to">
       <div className="rounded-3xl border-2 border-[#0B4D35] bg-[#F4FAF6] p-4">
         <p className="text-[13px] font-extrabold uppercase tracking-wide text-[#11674A]">Pay to</p>
+        {reminder ? <p className="mt-1 text-[13.5px] font-bold text-[#7A4300]">{reminder}</p> : null}
         {main.bank ? <p className="mt-1 text-[16px] font-bold text-[#0F1A14]">{main.bank}</p> : null}
         {main.number ? (
           <p className="mt-0.5 break-all font-mono text-[30px] font-extrabold leading-tight tracking-wider text-[#0F1A14]" data-testid="pay-number">

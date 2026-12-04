@@ -22,6 +22,8 @@ export type BusinessProfile = {
   logoH?: number;
   /** Payment accounts (see src/lib/pay/accounts.ts). */
   pay?: unknown;
+  /** Shop details for buyers (see src/lib/pay/identity.ts). */
+  shop?: unknown;
 };
 
 export type StockCheck = {

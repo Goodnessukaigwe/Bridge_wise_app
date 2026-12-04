@@ -9,6 +9,7 @@ import { confirmPassword } from "@/lib/auth/client";
 import { loadBusiness, savePay } from "@/lib/business";
 import { MAX_ACCOUNTS, EMPTY_PAY, movesMoney, normalisePay, numberHint, type PayAccount, type PaySettings } from "@/lib/pay/accounts";
 import { BANKS, OTHER_BANK, searchBanks } from "@/lib/pay/banks";
+import { MISSING_WORDS, identityMissing } from "@/lib/pay/identity";
 
 const newId = () => `acc${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const blank = (main: boolean): PayAccount => ({ id: newId(), bank: "", number: "", name: "", main });
@@ -57,15 +58,26 @@ function BankPicker({ onPick, onClose }: { onPick: (name: string) => void; onClo
   );
 }
 
-type Step = "edit" | "review" | "password";
+type Step = "edit" | "identity" | "review" | "password";
+
+/** Keeps what was typed while the vendor adds their shop details, then hands it back. */
+let carried: { accounts: PayAccount[]; showOnLink: boolean; useInMessages: boolean } | null = null;
 
 /** 'Where customers should pay': up to three accounts the vendor types in. The app never connects to a bank. */
-export function PaymentDetailsScreen({ onClose }: { onClose: () => void }) {
+export function PaymentDetailsScreen({ onClose, onOpenBusiness }: { onClose: () => void; onOpenBusiness?: () => void }) {
   const auth = useAuth();
   const saved = useMemo<PaySettings>(() => loadBusiness()?.pay ?? EMPTY_PAY, []);
-  const [accounts, setAccounts] = useState<PayAccount[]>(() => (saved.accounts.length > 0 ? saved.accounts.map((a) => ({ ...a })) : [blank(true)]));
-  const [showOnLink, setShowOnLink] = useState(saved.showOnLink);
-  const [useInMessages, setUseInMessages] = useState(saved.useInMessages);
+  const [start] = useState(() => {
+    const c = carried;
+    carried = null;
+    return c;
+  });
+  const [accounts, setAccounts] = useState<PayAccount[]>(() => start?.accounts ?? (saved.accounts.length > 0 ? saved.accounts.map((a) => ({ ...a })) : [blank(true)]));
+  const [showOnLink, setShowOnLink] = useState(start?.showOnLink ?? saved.showOnLink);
+  const [useInMessages, setUseInMessages] = useState(start?.useInMessages ?? saved.useInMessages);
+  const business = loadBusiness();
+  const missing = identityMissing(business);
+  const displayOff = business?.shop?.showOnLink === false;
   const [step, setStep] = useState<Step>("edit");
   const [pickFor, setPickFor] = useState<string | null>(null);
   const [otherBank, setOtherBank] = useState<Set<string>>(
@@ -137,6 +149,11 @@ export function PaymentDetailsScreen({ onClose }: { onClose: () => void }) {
           onSubmit={(e) => {
             e.preventDefault();
             setError(null);
+            // A bank account is not saved until buyers can see who they are paying.
+            if (hasAccountsNow && identityMissing(loadBusiness()).length > 0) {
+              setStep("identity");
+              return;
+            }
             if (!hasAccountsNow && saved.accounts.length === 0) {
               // Nothing to save: save the switches only.
               commit();
@@ -226,8 +243,13 @@ export function PaymentDetailsScreen({ onClose }: { onClose: () => void }) {
               <div className="min-w-0 flex-1">
                 <p className="text-[15px] font-extrabold text-[#0F1A14]">Show on my shop link</p>
                 <p className="text-[13px] text-[#556259]">Anyone who has your shop link can see these details. Only turn this on if you are happy for that.</p>
+                {displayOff ? (
+                  <p className="mt-1 text-[13px] font-bold text-[#7A4300]">
+                    {"Not shown for now: your shop details are switched off on your shop link. Turn on 'Show these details on my shop link' in Business details first."}
+                  </p>
+                ) : null}
               </div>
-              <Switch on={showOnLink} onChange={setShowOnLink} label="Show on my shop link" />
+              <Switch on={showOnLink && !displayOff} onChange={setShowOnLink} label="Show on my shop link" />
             </div>
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1">
@@ -248,6 +270,34 @@ export function PaymentDetailsScreen({ onClose }: { onClose: () => void }) {
             Save
           </button>
         </form>
+      ) : null}
+
+      {step === "identity" ? (
+        <div className="flex flex-col gap-4 pb-6">
+          <p className="rounded-2xl bg-[#FFF1D9] px-4 py-3 text-[15px] font-bold text-[#7A4300]">
+            Add your shop details first, so buyers know who they are paying.
+          </p>
+          <p className="text-[14.5px] text-[#2F3D35]">Still needed: {missing.length ? missing.map((m) => MISSING_WORDS[m]).join(", ") : "nothing. You can save now."}.</p>
+          {missing.length > 0 ? (
+            <button
+              type="button"
+              className="btn btn-primary min-h-[54px]"
+              onClick={() => {
+                carried = { accounts, showOnLink, useInMessages };
+                onOpenBusiness?.();
+              }}
+            >
+              Add shop details
+            </button>
+          ) : (
+            <button type="button" className="btn btn-primary min-h-[54px]" onClick={() => setStep("review")}>
+              Continue
+            </button>
+          )}
+          <button type="button" onClick={() => setStep("edit")} className="min-h-12 text-[15px] font-bold text-[#11674A]">
+            Back
+          </button>
+        </div>
       ) : null}
 
       {step === "review" ? (

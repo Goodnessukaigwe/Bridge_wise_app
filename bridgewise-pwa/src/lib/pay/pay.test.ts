@@ -49,6 +49,7 @@ afterEach(async () => {
   await db.delete();
 });
 
+const SHOP = { area: "Wuse 2, Abuja", landmark: "", link: "", showOnLink: true };
 const GT = { id: "a1", bank: "GTBank", number: "0123456789", name: "Goody Chops", main: true };
 const OP = { id: "a2", bank: "OPay", number: "8031234567", name: "Goody Chops", main: false };
 const settings = (over: Partial<PaySettings> = {}): PaySettings => ({ accounts: [GT], showOnLink: true, useInMessages: true, ...over });
@@ -105,7 +106,7 @@ describe("what goes on the shop link", () => {
     expect(publicAccounts(undefined)).toEqual([]);
   });
   it("changing the details changes what is republished, so the link updates when the vendor is online", async () => {
-    saveBusiness({ name: "Goody chops", phone: "08031234567" });
+    saveBusiness({ name: "Goody chops", phone: "08031234567", shop: SHOP });
     savePay(settings());
     const on = await currentShopData();
     expect(on.pay_accounts).toHaveLength(1);
@@ -118,7 +119,7 @@ describe("what goes on the shop link", () => {
   });
   it("no cost or stock figure is ever in what is published", async () => {
     await createProduct({ name: "Palm oil", price: 700, cost: 500, qty: 28 });
-    saveBusiness({ name: "Goody chops", phone: "08031234567" });
+    saveBusiness({ name: "Goody chops", phone: "08031234567", shop: SHOP });
     savePay(settings());
     const d = await currentShopData();
     expect(JSON.stringify(d)).not.toMatch(/cost|stock_qty|"qty"|\b500\b|\b28\b/);
@@ -170,13 +171,15 @@ describe("the buyer's Pay to card", () => {
 
 describe("'Send payment details' to a customer", () => {
   it("is the ready message, with the total and the main account", () => {
-    expect(paymentDetailsMessage({ customer: "Chioma", total: 30000, settings: settings() })).toBe(
-      "Hello Chioma, thank you for your order. Your total is ₦30,000. Please pay to GTBank, 0123456789, Goody Chops. Send the alert here after paying.",
+    expect(paymentDetailsMessage({ customer: "Chioma", total: 30000, settings: settings(), shopName: "Goody Chops" })).toBe(
+      "Hello Chioma, thank you for your order from Goody Chops. Your total is ₦30,000. Please pay to GTBank, 0123456789, Goody Chops. Please confirm with me on this chat before you pay. Send the alert here after paying.",
     );
+    expect(paymentDetailsMessage({ customer: "Chioma", total: 30000, settings: settings() })).toContain("thank you for your order. Your total");
   });
   it("mentions other accounts, copes with no total or name, and stays off when switched off or empty", () => {
     const m = paymentDetailsMessage({ customer: null, total: null, settings: settings({ accounts: [GT, OP] }) })!;
     expect(m).toContain("Hello, thank you for your order.");
+    expect(m).toContain("Please confirm with me on this chat before you pay.");
     expect(m).not.toContain("Your total");
     expect(m).toContain("You can also pay to OPay, 8031234567, Goody Chops.");
     expect(paymentDetailsMessage({ customer: "A", total: 1, settings: settings({ useInMessages: false }) })).toBeNull();

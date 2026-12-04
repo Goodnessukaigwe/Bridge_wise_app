@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { BuyerOrder, PushSub, Storefront } from "@/lib/shop/types";
+import type { BuyerOrder, PushSub, ShopReport, Storefront } from "@/lib/shop/types";
 import type { ServerRow, SyncStore } from "@/lib/sync/model";
 import type { AppUser, EmailCode, RefreshRow, ServerStore } from "@/lib/server/store";
 
@@ -15,6 +15,7 @@ export function memoryStore() {
   const sync = new Map<string, ServerRow>(); // `${user}|${store}|${id}`
   const storefronts = new Map<string, Storefront>(); // by user id
   const buyerRows = new Map<string, BuyerOrder>();
+  const reportRows: ShopReport[] = [];
   const pushRows = new Map<string, PushSub>(); // by endpoint
   let clock = Date.parse("2026-11-28T00:00:00.000Z");
   let fail = 0;
@@ -135,6 +136,7 @@ export function memoryStore() {
               whatsapp_number: "",
               items: [],
               pay_accounts: [],
+              shop_info: { show: false, area: "", landmark: "", link: "" },
               email_backup: false,
               created_at: t,
               rotated_at: t,
@@ -151,6 +153,11 @@ export function memoryStore() {
         const next = { ...cur, slug: newSlug, rotated_at: t, updated_at: t };
         storefronts.set(userId, next);
         return structuredClone(next);
+      },
+    },
+    reports: {
+      async create(r) {
+        reportRows.push({ ...structuredClone(r), id: randomUUID(), created_at: now() });
       },
     },
     buyerOrders: {
@@ -233,6 +240,7 @@ export function memoryStore() {
     codes,
     tokens,
     sync,
+    reports: reportRows,
     /** Make the next `n` sync writes fail, to test retries. */
     failNextPuts(n: number) {
       fail = n;

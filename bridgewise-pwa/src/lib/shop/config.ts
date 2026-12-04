@@ -24,6 +24,21 @@ export const SHOP = {
   keepImportedDays: 30,
   /** At most one email about new orders per vendor in this window (seconds). */
   emailWindowSeconds: 10 * 60,
+  /** Reports about a shop: from one IP address, and about one link from everyone. */
+  reportIp: { limit: 3, windowSeconds: 60 * 60 },
+  reportLink: { limit: 20, windowSeconds: 24 * 60 * 60 },
+  reportNoteMax: 500,
+  reportContactMax: 80,
+  maxReportChars: 4_000,
   /** WhatsApp message length cap. */
   messageMax: 1000,
 } as const;
+
+/** The reasons a buyer can pick when reporting a shop. The server accepts only these. */
+export const REPORT_REASONS = [
+  "I paid and did not get my order",
+  "They asked me to pay to a different account",
+  "They seem to be pretending to be someone else",
+  "The goods or prices were not as listed",
+  "Something else",
+] as const;

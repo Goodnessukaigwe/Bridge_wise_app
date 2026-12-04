@@ -1,4 +1,4 @@
-import type { BuyerOrder, PushSub, Storefront, StoredItem } from "@/lib/shop/types";
+import type { BuyerOrder, PushSub, ShopInfo, ShopReport, Storefront, StoredItem } from "@/lib/shop/types";
 import type { ServerRow, SyncStore } from "@/lib/sync/model";
 
 /**
@@ -78,7 +78,7 @@ export interface ServerStore {
     save(
       userId: string,
       slug: string,
-      patch: Partial<Pick<Storefront, "enabled" | "business_name" | "whatsapp_number" | "email_backup" | "pay_accounts">> & { items?: StoredItem[] },
+      patch: Partial<Pick<Storefront, "enabled" | "business_name" | "whatsapp_number" | "email_backup" | "pay_accounts"> & { shop_info: ShopInfo }> & { items?: StoredItem[] },
     ): Promise<Storefront>;
     /** A new slug; the old link stops working at once. */
     rotate(userId: string, newSlug: string): Promise<Storefront | null>;
@@ -94,6 +94,10 @@ export interface ServerStore {
     codeTaken(userId: string, code: string): Promise<boolean>;
     /** Deletes orders received more than `days` days ago. */
     purge(days: number): Promise<void>;
+  };
+  /** Reports from buyers. Written by the public report route; read in the Supabase table editor. */
+  reports: {
+    create(r: Omit<ShopReport, "id" | "created_at">): Promise<void>;
   };
   push: {
     upsert(sub: PushSub): Promise<void>;

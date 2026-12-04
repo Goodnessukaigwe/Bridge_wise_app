@@ -15,7 +15,7 @@ export const OPEN_PAY_EVENT = "onrecord-open-pay";
  */
 export function SendPaymentDetails({ customer, phone, total }: { customer: string | null; phone: string | null | undefined; total: number | null }) {
   const [note, setNote] = useState<string | null>(null);
-  const message = () => paymentDetailsMessage({ customer, total, settings: loadBusiness()?.pay });
+  const message = () => paymentDetailsMessage({ customer, total, settings: loadBusiness()?.pay, shopName: loadBusiness()?.name });
 
   function noDetails() {
     setNote("Save your bank details first, then try again.");

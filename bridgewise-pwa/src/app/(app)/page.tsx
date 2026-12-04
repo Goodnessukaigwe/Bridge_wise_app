@@ -88,6 +88,7 @@ function Home() {
   const [addToken, setAddToken] = useState(0);
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
+  const [businessFocus, setBusinessFocus] = useState(false);
   const [alertOpen, setAlertOpen] = useState<{ text: string; token: number } | null>(null);
   const dialogOpen = useDialogOpen();
   const typing = useTyping();
@@ -259,7 +260,14 @@ function Home() {
         />
       ) : null}
       {businessOpen ? (
-        <BusinessSheet onClose={() => setBusinessOpen(false)} onOpenPay={() => setPayOpen(true)} />
+        <BusinessSheet
+          focusShop={businessFocus}
+          onClose={() => {
+            setBusinessOpen(false);
+            setBusinessFocus(false);
+          }}
+          onOpenPay={() => setPayOpen(true)}
+        />
       ) : null}
       {expenseOpen ? <ExpenseSheet onClose={() => setExpenseOpen(false)} /> : null}
       {accountOpen ? (
@@ -284,7 +292,16 @@ function Home() {
           }}
         />
       ) : null}
-      {payOpen ? <PaymentDetailsScreen onClose={() => setPayOpen(false)} /> : null}
+      {payOpen ? (
+        <PaymentDetailsScreen
+          onClose={() => setPayOpen(false)}
+          onOpenBusiness={() => {
+            setPayOpen(false);
+            setBusinessFocus(true);
+            setBusinessOpen(true);
+          }}
+        />
+      ) : null}
       {shopOpen ? <ShopLinkScreen onClose={() => setShopOpen(false)} /> : null}
       {profileOpen ? (
         <ProfileSheet

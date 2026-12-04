@@ -2,6 +2,7 @@ import { authFetch, currentAccount, onAccountChange, rememberBusinessName } from
 import { db } from "@/lib/db/dexie";
 import { loadBusiness, storeBusinessLocal } from "@/lib/business";
 import { normalisePay } from "@/lib/pay/accounts";
+import { normaliseIdentity } from "@/lib/pay/identity";
 import {
   clearLocalData,
   queueEverything,
@@ -120,7 +121,7 @@ export function syncNow(manual = false): Promise<void> {
     initial,
     force: manual,
     onBusiness: (b) => {
-      storeBusinessLocal({ name: b.name, phone: b.phone, logo: b.logo, logoW: b.logoW, logoH: b.logoH, ...(b.pay ? { pay: normalisePay(b.pay) } : {}) });
+      storeBusinessLocal({ name: b.name, phone: b.phone, logo: b.logo, logoW: b.logoW, logoH: b.logoH, ...(b.pay ? { pay: normalisePay(b.pay) } : {}), ...(b.shop ? { shop: normaliseIdentity(b.shop) } : {}) });
       rememberBusinessName(b.name);
     },
   })

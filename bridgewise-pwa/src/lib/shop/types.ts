@@ -37,7 +37,20 @@ export type PublicItem = {
 };
 /** Where to pay. Only accounts the vendor switched on for the shop link ever get here. */
 export type PublicAccount = { bank: string; number: string; name: string };
-export type PublicShop = { business_name: string; whatsapp_number: string; items: PublicItem[]; pay: PublicAccount[] };
+/**
+ * What the shop gave about itself. These are the shop's own words: OnRecord has not checked them.
+ * `email_confirmed` is true only when the vendor's sign-up code was entered. The email address is never sent.
+ */
+export type PublicAbout = { area: string; landmark: string; link: string; email_confirmed: boolean };
+/**
+ * The shop page. It says only WHETHER the shop has payment details (`has_pay`).
+ * The accounts themselves are not in the page or in this data: the buyer's phone
+ * asks for them in a separate call after the 'Before you pay' step.
+ */
+export type PublicShop = { business_name: string; whatsapp_number: string; items: PublicItem[]; has_pay: boolean; about: PublicAbout | null };
+
+/** What the phone publishes about the shop's details. `show` is the vendor's display switch. */
+export type ShopInfo = { show: boolean; area: string; landmark: string; link: string };
 
 /** Buyer to server. */
 export type OrderRequest = {
@@ -85,9 +98,23 @@ export type Storefront = {
   items: StoredItem[];
   /** Payment accounts shown to buyers. Missing on rows made before this feature. */
   pay_accounts?: PublicAccount[];
+  shop_info?: ShopInfo;
   email_backup: boolean;
   updated_at: string;
   rotated_at: string;
+  created_at: string;
+};
+
+/** A buyer's report about a shop. Only stored; there is no admin screen. */
+export type ShopReport = {
+  id: string;
+  /** The vendor whose link was reported. */
+  user_id: string;
+  reason: string;
+  note: string;
+  /** Optional: how the buyer can be reached. */
+  contact: string;
+  ip_hash: string;
   created_at: string;
 };
 
