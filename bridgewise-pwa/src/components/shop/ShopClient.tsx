@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { PayCard } from "@/components/shop/PayCard";
 import { SHOP } from "@/lib/shop/config";
 import { buildWhatsAppMessage, cartTotal, formatNaira, whatsAppLink, type MessageLine } from "@/lib/shop/message";
 import type { PublicItem, PublicShop } from "@/lib/shop/types";
@@ -355,6 +356,14 @@ export function ShopClient({ slug, shop }: { slug: string; shop: PublicShop }) {
             </li>
           </ul>
           <p className="text-[13px] text-[#556259]">Prices and availability are confirmed by the shop.</p>
+          <PayCard
+            accounts={shop.pay ?? []}
+            total={sent.total}
+            hasUnpriced={sent.hasUnpriced}
+            code={sent.code}
+            whatsapp={shop.whatsapp_number}
+            shopName={shop.business_name}
+          />
         </section>
       ) : null}
 

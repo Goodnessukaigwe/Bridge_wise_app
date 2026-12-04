@@ -291,6 +291,13 @@ export async function deleteAccount(password: string): Promise<FlowResult> {
   return r;
 }
 
+/** Checks the password without changing anything. Used before bank details are changed. */
+export async function confirmPassword(password: string): Promise<FlowResult> {
+  const token = await getAccessToken();
+  if (!token) return { ok: false, code: "auth_required", message: "Please connect to the internet and try again." };
+  return post("/api/auth/confirm", { password }, token);
+}
+
 /** Tests only. */
 export function resetAuthForTests() {
   snapshot = { ready: false, account: null, sessionEnded: false, onboarding: false };

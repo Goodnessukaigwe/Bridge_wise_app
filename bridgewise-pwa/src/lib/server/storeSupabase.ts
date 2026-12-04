@@ -134,10 +134,18 @@ export function supabaseStore(): ServerStore {
       async save(userId, slug, patch) {
         const existing = check(await db.from("storefronts").select("user_id").eq("user_id", userId).maybeSingle(), "shop_exists");
         const row = { ...patch, updated_at: new Date().toISOString() };
-        if (!existing) {
-          return check(await db.from("storefronts").insert({ user_id: userId, slug, ...row }).select("*").single(), "shop_create") as Storefront;
+        // If the payment-details migration has not been run yet, save everything else instead of failing.
+        const run = async (r: typeof row) =>
+          existing
+            ? await db.from("storefronts").update(r).eq("user_id", userId).select("*").single()
+            : await db.from("storefronts").insert({ user_id: userId, slug, ...r }).select("*").single();
+        let res = await run(row);
+        if (res.error && "pay_accounts" in row && /pay_accounts/.test(res.error.message ?? "")) {
+          const { pay_accounts: _skip, ...rest } = row;
+          void _skip;
+          res = await run(rest);
         }
-        return check(await db.from("storefronts").update(row).eq("user_id", userId).select("*").single(), "shop_update") as Storefront;
+        return check(res, existing ? "shop_update" : "shop_create") as Storefront;
       },
       async rotate(userId, newSlug) {
         const now = new Date().toISOString();

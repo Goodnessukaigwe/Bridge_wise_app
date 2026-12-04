@@ -20,6 +20,8 @@ export type BusinessProfile = {
   logo?: string;
   logoW?: number;
   logoH?: number;
+  /** Payment accounts (see src/lib/pay/accounts.ts). */
+  pay?: unknown;
 };
 
 export type StockCheck = {

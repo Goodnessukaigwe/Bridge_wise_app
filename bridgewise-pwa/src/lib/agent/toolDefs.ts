@@ -63,6 +63,22 @@ export const TOOL_DEFS: ToolDef[] = [
     },
   },
   {
+    name: "match_bank_alert",
+    level: "read",
+    description:
+      "Suggests which unpaid order a bank or wallet alert may pay for. Read the alert text or screenshot yourself and pass only the facts. It only suggests: an alert is not proof of payment, and this never marks anything paid.",
+    parameters: {
+      type: "object",
+      properties: {
+        direction: { type: "string", enum: ["credit", "debit", "unknown"], description: "credit = money came in" },
+        amount: num("This transaction only, in naira. Never the balance."),
+        sender_name: str("Who sent the money, if the alert says. Empty if not."),
+        reference: str("Narration or reference text, if any. Empty if none."),
+      },
+      required: ["direction", "amount"],
+    },
+  },
+  {
     name: "get_order",
     level: "read",
     description: "Full detail of one order.",

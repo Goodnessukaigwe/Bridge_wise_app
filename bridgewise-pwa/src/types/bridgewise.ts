@@ -159,6 +159,8 @@ export interface Order {
   source?: "shop_link" | "quick_sale";
   /** Makes a quick sale safe to repeat: one basket, one sale, even on a double tap. */
   quick_key?: string;
+  /** A short note kept when the vendor marked this paid from a bank alert. Never the alert itself. */
+  paid_note?: string;
   /** The server's id for a buyer order. Makes the import safe to repeat. */
   link_id?: string;
   /** The short order code the buyer was shown, e.g. A7K2. */

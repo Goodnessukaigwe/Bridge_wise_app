@@ -1,6 +1,6 @@
 "use client";
 
-import { CloudCheck, CloudOff, Link2, LogOut, RefreshCw, Trash2, X } from "lucide-react";
+import { CloudCheck, CloudOff, Landmark, Link2, LogOut, RefreshCw, Trash2, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthGate";
 import { ErrorNote, PasswordField } from "@/components/auth/ui";
@@ -22,7 +22,7 @@ function ago(ms: number | null): string {
 
 type Step = "main" | "signout" | "delete";
 
-export function AccountSheet({ onClose, onOpenShopLink }: { onClose: () => void; onOpenShopLink?: () => void }) {
+export function AccountSheet({ onClose, onOpenShopLink, onOpenPay }: { onClose: () => void; onOpenShopLink?: () => void; onOpenPay?: () => void }) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
   const auth = useAuth();
@@ -126,6 +126,22 @@ export function AccountSheet({ onClose, onOpenShopLink }: { onClose: () => void;
                   <span className="flex-1">
                     Shop link
                     <span className="block text-[12.5px] font-medium text-[#556259]">Let buyers send orders from a link</span>
+                  </span>
+                </button>
+              ) : null}
+
+              {onOpenPay ? (
+                <button
+                  type="button"
+                  onClick={onOpenPay}
+                  className="card flex min-h-14 w-full items-center gap-3 px-4 text-left text-[15px] font-extrabold text-[#0F1A14] active:bg-[#EEF3F0]"
+                >
+                  <span className="flex size-9 items-center justify-center rounded-xl bg-[#E4F1EA] text-[#0B4D35]">
+                    <Landmark className="size-5" aria-hidden />
+                  </span>
+                  <span className="flex-1">
+                    Where customers should pay
+                    <span className="block text-[12.5px] font-medium text-[#556259]">Your bank or wallet details</span>
                   </span>
                 </button>
               ) : null}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ClipboardPaste, Search, Share2, X } from "lucide-react";
+import { Check, ClipboardPaste, Landmark, Search, Share2, X } from "lucide-react";
 import { EmptyState, InboxArt } from "@/components/ui/Illustrations";
 import {
   useEffect,
@@ -25,6 +25,7 @@ import {
 import { attachCustomerToWalkInOrder, saveCustomerPhone, setCustomerPhone } from "@/lib/db/customers";
 import { CustomerSearch } from "@/components/customers/CustomerSearch";
 import { formatPhoneDisplay, openLink, whatsappUrl } from "@/lib/whatsapp";
+import { SendPaymentDetails } from "@/components/pay/SendPaymentDetails";
 import { AssistantButton } from "@/components/shell/AssistantButton";
 import { buildCustomerIndex, findCustomerIn } from "@/lib/db/customerMatch";
 import { customerId, db } from "@/lib/db/dexie";
@@ -92,7 +93,7 @@ function orderLabel(order: Pick<Order, "seq" | "date_key">): string {
   return `Order ${order.seq}, ${formatDateKey(order.date_key)}`;
 }
 
-function formatCommitError(
+export function formatCommitError(
   result: CommitOrderResult,
   skus: Sku[],
 ): string | null {
@@ -259,12 +260,14 @@ function NewInquirySheet({
   prefill,
   onClose,
   onPasteChat,
+  onPasteAlert,
 }: {
   skus: Sku[];
   customers: Customer[];
   prefill?: NewOrderPrefill | null;
   onClose: () => void;
   onPasteChat?: () => void;
+  onPasteAlert?: () => void;
 }) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -427,6 +430,19 @@ function NewInquirySheet({
             >
               <ClipboardPaste className="size-5" aria-hidden />
               Paste a WhatsApp chat
+            </button>
+          ) : null}
+          {onPasteAlert ? (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onPasteAlert();
+              }}
+              className="btn btn-secondary mb-3 w-full !min-h-12"
+            >
+              <Landmark className="size-5" aria-hidden />
+              Paste a bank alert
             </button>
           ) : null}
           <p className="mb-4 text-[15px] leading-relaxed text-[#5D6B63]">
@@ -765,6 +781,11 @@ function OrderDetailSheet({
                       <Check className="size-5" strokeWidth={3} aria-hidden />
                       {noAmount ? "Add the amount to mark as sold" : confirmCtaLabel(order)}
                     </button>
+                    <SendPaymentDetails
+                      customer={walkIn ? null : order.customer_name}
+                      phone={linked?.phone ?? order.customer_phone}
+                      total={gross}
+                    />
                     <button
                       type="button"
                       disabled={busy}
@@ -1013,6 +1034,9 @@ function OrderDetailSheet({
                   Done. Your stock is reduced and your profit is saved.
                 </p>
               )}
+              {order.paid_note ? (
+                <p className="mt-2 rounded-2xl bg-[#F3F6F4] px-3 py-2.5 text-[14px] font-semibold text-[#2F3D35]">{order.paid_note}</p>
+              ) : null}
 
               {needsRestock ? (
                 <p className="mt-2 rounded-2xl bg-[#FDECEC] px-3 py-2.5 text-[14px] font-semibold text-[#9A2B2B]" role="status">
@@ -1156,6 +1180,7 @@ type OrderFilter = "all" | "pending" | "sold";
 export function OrderStream({
   onAsk,
   onPasteChat,
+  onPasteAlert,
   onOpenCustomer,
   newOrderFor,
   onNewOrderConsumed,
@@ -1165,6 +1190,8 @@ export function OrderStream({
   onAsk?: () => void;
   /** Opens the old Quick Capture, to turn a pasted WhatsApp chat into an order. */
   onPasteChat?: () => void;
+  /** Opens the Paste a bank alert screen. */
+  onPasteAlert?: () => void;
   onOpenCustomer: (customerId: string) => void;
   newOrderFor?: NewOrderPrefill | null;
   onNewOrderConsumed?: () => void;
@@ -1360,6 +1387,16 @@ export function OrderStream({
         />
       ) : (
         <>
+          {onPasteAlert && waiting > 0 ? (
+            <button
+              type="button"
+              onClick={onPasteAlert}
+              className="flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-dashed border-[#9FB6A9] px-4 text-[14px] font-extrabold text-[#0B4D35] active:bg-[#E4F1EA]"
+            >
+              <Landmark className="size-[18px]" aria-hidden />
+              Paste a bank alert
+            </button>
+          ) : null}
           <div role="group" aria-label="Which orders" className="flex gap-1 rounded-2xl bg-[#E7EEEA] p-1">
             {chips.map((chip) => (
               <button
@@ -1465,6 +1502,7 @@ export function OrderStream({
           prefill={prefill}
           onClose={() => setSheetOpen(false)}
           onPasteChat={onPasteChat}
+          onPasteAlert={onPasteAlert}
         />
       ) : null}
 

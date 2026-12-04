@@ -4,6 +4,7 @@ import type {
   BuyerLine,
   InboxOrder,
   OrderRequest,
+  PublicAccount,
   PublicItem,
   PublicShop,
   Storefront,
@@ -68,6 +69,8 @@ export type PublishInput = {
   whatsapp_number?: unknown;
   email_backup?: unknown;
   items?: unknown;
+  /** The accounts to show buyers. The phone only sends the ones switched on. */
+  pay_accounts?: unknown;
 };
 
 export type PublishResult =
@@ -105,6 +108,22 @@ function cleanItems(userId: string, raw: unknown): StoredItem[] | null {
   return out;
 }
 
+/** Up to three accounts, each field one short line. Numbers keep digits only. */
+export function cleanPayAccounts(raw: unknown): PublicAccount[] | null {
+  if (!Array.isArray(raw) || raw.length > 10) return null;
+  const out: PublicAccount[] = [];
+  for (const r of raw as Record<string, unknown>[]) {
+    if (!r || typeof r !== "object") continue;
+    const number = typeof r.number === "string" ? r.number.replace(/\D/g, "").slice(0, 20) : "";
+    const name = oneLine(r.name, 60);
+    const bank = oneLine(r.bank, 40);
+    if (!number && !name) continue;
+    out.push({ bank, number, name });
+    if (out.length === 3) break;
+  }
+  return out;
+}
+
 export async function publishShop(store: ServerStore, userId: string, input: PublishInput): Promise<PublishResult> {
   const existing = await store.shop.get(userId);
   const whatsapp =
@@ -122,6 +141,11 @@ export async function publishShop(store: ServerStore, userId: string, input: Pub
     const items = cleanItems(userId, input.items);
     if (!items) return { ok: false, error: "bad_items" };
     patch.items = items;
+  }
+  if (input.pay_accounts !== undefined) {
+    const pay = cleanPayAccounts(input.pay_accounts);
+    if (!pay) return { ok: false, error: "bad_items" };
+    patch.pay_accounts = pay;
   }
   const row = await store.shop.save(userId, existing?.slug ?? newSlug(), patch);
   return { ok: true, slug: row.slug, enabled: row.enabled, updated_at: row.updated_at };
@@ -169,7 +193,7 @@ export async function publicShop(store: ServerStore, slug: string): Promise<Publ
   if (!SLUG_OK.test(slug)) return null;
   const row = await store.shop.bySlug(slug);
   if (!row || !row.enabled) return null;
-  return { business_name: row.business_name, whatsapp_number: row.whatsapp_number, items: toPublic(row.items) };
+  return { business_name: row.business_name, whatsapp_number: row.whatsapp_number, items: toPublic(row.items), pay: (row.pay_accounts ?? []).map((a) => ({ bank: a.bank, number: a.number, name: a.name })) };
 }
 
 // ── Placing an order (buyer) ─────────────────────────────────────────────────

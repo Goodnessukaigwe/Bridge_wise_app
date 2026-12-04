@@ -1,6 +1,7 @@
 /** Vendor business details for receipts. Kept in localStorage for instant reads and mirrored to the synced business_profile store. */
 
 import { db } from "@/lib/db/dexie";
+import { normalisePay, type PaySettings } from "@/lib/pay/accounts";
 
 const KEY = "onrecord_business";
 /** Fired on window when business details change (including from sync). */
@@ -13,6 +14,8 @@ export type Business = {
   logo?: string;
   logoW?: number;
   logoH?: number;
+  /** Where customers should pay. Saved with the business details, so it syncs like them. */
+  pay?: PaySettings;
 };
 
 export function loadBusiness(): Business | null {
@@ -24,13 +27,15 @@ export function loadBusiness(): Business | null {
     const name = typeof b.name === "string" ? b.name : "";
     const phone = typeof b.phone === "string" ? b.phone : "";
     // Every detail is optional, but an empty record is the same as none.
-    if (!name.trim() && !phone.trim() && typeof b.logo !== "string") return null;
+    const pay = b.pay ? normalisePay(b.pay) : undefined;
+    if (!name.trim() && !phone.trim() && typeof b.logo !== "string" && !(pay && pay.accounts.length > 0)) return null;
     return {
       name,
       phone: typeof b.phone === "string" ? b.phone : "",
       logo: typeof b.logo === "string" ? b.logo : undefined,
       logoW: b.logoW,
       logoH: b.logoH,
+      ...(pay ? { pay } : {}),
     };
   } catch {
     return null;
@@ -52,9 +57,15 @@ export function storeBusinessLocal(b: Business): boolean {
 export function saveBusiness(b: Business): boolean {
   if (!storeBusinessLocal(b)) return false;
   void db.business_profile
-    .put({ id: "business", name: b.name, phone: b.phone, logo: b.logo, logoW: b.logoW, logoH: b.logoH })
+    .put({ id: "business", name: b.name, phone: b.phone, logo: b.logo, logoW: b.logoW, logoH: b.logoH, ...(b.pay ? { pay: b.pay } : {}) })
     .catch(() => {});
   return true;
+}
+
+/** Saves where customers should pay, keeping the rest of the business details as they are. */
+export function savePay(pay: PaySettings): boolean {
+  const cur = loadBusiness() ?? { name: "", phone: "" };
+  return saveBusiness({ ...cur, pay: normalisePay(pay) });
 }
 
 /** Resize an image file so its longest side is about 256px. Returns a PNG data URL. */

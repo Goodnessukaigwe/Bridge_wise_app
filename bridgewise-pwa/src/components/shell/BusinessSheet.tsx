@@ -1,6 +1,6 @@
 "use client";
 
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus, Landmark, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   loadBusiness,
@@ -45,7 +45,7 @@ export function BusinessForm({
       setError("Add at least one detail to save.");
       return;
     }
-    const b: Business = { name: name.trim(), phone: phone.trim(), ...logo };
+    const b: Business = { name: name.trim(), phone: phone.trim(), ...logo, ...(loadBusiness()?.pay ? { pay: loadBusiness()?.pay } : {}) };
     if (!saveBusiness(b)) {
       setError("Could not save on this phone. Please try again.");
       return;
@@ -123,7 +123,7 @@ export function BusinessForm({
   );
 }
 
-export function BusinessSheet({ onClose }: { onClose: () => void }) {
+export function BusinessSheet({ onClose, onOpenPay }: { onClose: () => void; onOpenPay?: () => void }) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
   const [initial] = useState(() => loadBusiness());
@@ -157,6 +157,21 @@ export function BusinessSheet({ onClose }: { onClose: () => void }) {
           <p className="mb-4 text-[15px] text-[#5D6B63]">
             These appear at the top of the receipts you send.
           </p>
+          {onOpenPay ? (
+            <button
+              type="button"
+              onClick={onOpenPay}
+              className="card mb-4 flex min-h-14 w-full items-center gap-3 px-4 text-left text-[15px] font-extrabold text-[#0F1A14] active:bg-[#EEF3F0]"
+            >
+              <span className="flex size-9 items-center justify-center rounded-xl bg-[#E4F1EA] text-[#0B4D35]">
+                <Landmark className="size-5" aria-hidden />
+              </span>
+              <span className="flex-1">
+                Where customers should pay
+                <span className="block text-[12.5px] font-medium text-[#556259]">Your bank or wallet details</span>
+              </span>
+            </button>
+          ) : null}
           <BusinessForm initial={initial} onSaved={onClose} />
         </div>
       </div>

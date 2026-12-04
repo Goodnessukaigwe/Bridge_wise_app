@@ -1,5 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as agentRoute } from "@/app/api/agent/route";
+import { POST as alertRoute } from "@/app/api/alert/route";
+import { POST as confirmRoute } from "@/app/api/auth/confirm/route";
 import { POST as deleteRoute } from "@/app/api/auth/delete/route";
 import { POST as forgotRoute } from "@/app/api/auth/forgot/route";
 import { POST as loginRoute } from "@/app/api/auth/login/route";
@@ -211,12 +213,22 @@ describe("refresh tokens", () => {
 
 describe("protected routes", () => {
   it("refuse a missing or bad token", async () => {
-    for (const route of [agentRoute, parseRoute]) {
+    for (const route of [agentRoute, parseRoute, alertRoute]) {
       expect((await call(route, { text: "hi" })).status).toBe(401);
       expect((await call(route, { text: "hi" }, { authorization: "Bearer not-a-token" })).status).toBe(401);
     }
     expect((await pullRoute(new Request("http://x/api/sync/pull?store=orders"))).status).toBe(401);
     expect((await call(deleteRoute, { password: "x" })).status).toBe(401);
+  });
+
+  it("confirming the password changes nothing and needs a sign-in", async () => {
+    expect((await call(confirmRoute, { password: "x" })).status).toBe(401);
+    const { token } = await signUpAndVerify();
+    const auth = { authorization: `Bearer ${token}` };
+    expect((await (await call(confirmRoute, { password: "wrong one" }, auth)).json()).error).toBe("wrong_password");
+    expect((await call(confirmRoute, { password: "" }, auth)).status).toBe(401);
+    expect((await call(confirmRoute, { password: "correct horse" }, auth)).status).toBe(200);
+    expect(mem.users.size).toBe(1); // nothing was removed or changed
   });
 
   it("delete my account needs the password and removes everything", async () => {

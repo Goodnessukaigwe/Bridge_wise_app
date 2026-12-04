@@ -133,3 +133,27 @@ export const PARSE_RESPONSE_SCHEMA: Schema = {
 
 export const PARSE_MODEL = "gemini-3.8-flash";
 export const PARSE_MODEL_FALLBACK = "gemini-3.5-flash";
+
+
+export const ALERT_SYSTEM_INSTRUCTION = `You read one Nigerian bank or wallet alert (SMS, email or app notification) and return the facts in it.
+Rules:
+- direction: "credit" if money came IN to the account, "debit" if money went OUT, otherwise "unknown".
+- amount: the amount of this one transaction in naira, as a plain number. Never the balance.
+- sender: the name of the person or business that sent the money, if the alert says. Empty if it does not.
+- reference: the narration or reference text if there is one. Empty if none.
+- bank: the bank or wallet name if clear. Empty if not.
+- at: date and time as YYYY-MM-DDTHH:MM if present, otherwise empty.
+Numbers in the text may already be hidden as [number]. Do not guess any detail that is not in the text. You only read. You never confirm a payment.`;
+
+export const ALERT_RESPONSE_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    direction: { type: Type.STRING, format: "enum", enum: ["credit", "debit", "unknown"] },
+    amount: { type: Type.NUMBER, description: "This transaction only, in naira. 0 if none." },
+    sender: { type: Type.STRING },
+    reference: { type: Type.STRING },
+    bank: { type: Type.STRING },
+    at: { type: Type.STRING, description: "YYYY-MM-DDTHH:MM or empty" },
+  },
+  required: ["direction", "amount", "sender", "reference", "bank", "at"],
+};

@@ -365,3 +365,51 @@ describe("notifications never stop an order", () => {
     expect(mails.filter((m) => m.kind === "shop_orders")).toHaveLength(0);
   });
 });
+
+
+describe("payment details on the shop link", () => {
+  const ACCOUNTS = [
+    { bank: "GTBank", number: "0123456789", name: "Goody Chops" },
+    { bank: "OPay", number: "8031234567", name: "Goody Chops" },
+  ];
+
+  it("a buyer sees only the accounts the phone published, and nothing private", async () => {
+    const { json } = await publish(tokenA, { pay_accounts: ACCOUNTS });
+    const shop = await (await getShop(json.slug)).json();
+    expect(shop.pay).toEqual(ACCOUNTS);
+    const text = JSON.stringify(shop);
+    expect(text).not.toMatch(/cost|stock|profit|sku_id|Palm_oil_Std/i);
+  });
+
+  it("no accounts published means none shown, and switching them off removes them", async () => {
+    const { json } = await publish();
+    expect((await (await getShop(json.slug)).json()).pay).toEqual([]);
+    await publish(tokenA, { pay_accounts: ACCOUNTS });
+    expect((await (await getShop(json.slug)).json()).pay).toHaveLength(2);
+    // The phone sends an empty list once 'Show on my shop link' is switched off.
+    await publish(tokenA, { pay_accounts: [] });
+    expect((await (await getShop(json.slug)).json()).pay).toEqual([]);
+  });
+
+  it("a republish that does not mention accounts keeps them", async () => {
+    const { json } = await publish(tokenA, { pay_accounts: ACCOUNTS });
+    await publishPost(authed(tokenA, { enabled: true, whatsapp_number: "08031234567", items: ITEMS }));
+    expect((await (await getShop(json.slug)).json()).pay).toHaveLength(2);
+  });
+
+  it("cleans what is sent: digits only in the number, three accounts at most, no markup", async () => {
+    const many = Array.from({ length: 6 }, (_, i) => ({ bank: `<b>Bank ${i}</b>`, number: `01234 5678-9${i}`, name: "Ada <script>" }));
+    const { json } = await publish(tokenA, { pay_accounts: many });
+    const pay = (await (await getShop(json.slug)).json()).pay as { bank: string; number: string; name: string }[];
+    expect(pay).toHaveLength(3);
+    expect(pay[0].number).toBe("0123456789" + "0");
+    expect(JSON.stringify(pay)).not.toMatch(/[<>]/);
+    expect((await publishPost(authed(tokenA, { enabled: true, whatsapp_number: "08031234567", items: ITEMS, pay_accounts: "nope" }))).status).toBe(400);
+  });
+
+  it("another vendor's link never shows these accounts", async () => {
+    await publish(tokenA, { pay_accounts: ACCOUNTS });
+    const b = await publish(tokenB);
+    expect((await (await getShop(b.json.slug)).json()).pay).toEqual([]);
+  });
+});

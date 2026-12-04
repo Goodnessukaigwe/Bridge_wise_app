@@ -1,3 +1,5 @@
+import { looksLikeBankAlert } from "@/lib/alert/fallback";
+import { maskAlert } from "@/lib/alert/mask";
 import type { ChatCard, ChatMessage, QuickReply, WireMessage } from "@/lib/agent/types";
 
 export const HISTORY_LIMIT = 20;
@@ -49,7 +51,8 @@ export function historyToWire(history: ChatMessage[]): WireMessage[] {
   for (const m of history.slice(-HISTORY_LIMIT)) {
     if (m.error) continue;
     const bits: string[] = [];
-    if (m.text.trim()) bits.push(m.text.trim());
+    // A bank alert the vendor pasted loses its balance and account numbers before it leaves the phone.
+    if (m.text.trim()) bits.push(m.role === "user" && looksLikeBankAlert(m.text) ? maskAlert(m.text) : m.text.trim());
     if (m.thumbs?.length) bits.push(`[${m.thumbs.length} photo${m.thumbs.length === 1 ? "" : "s"} sent earlier]`);
     if (m.voice) bits.push("[voice note sent earlier]");
     for (const c of m.cards ?? []) bits.push(cardNote(c));

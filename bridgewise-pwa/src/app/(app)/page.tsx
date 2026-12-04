@@ -14,6 +14,10 @@ import { QuickCaptureModal } from "@/components/capture/QuickCaptureModal";
 import { MoneyScreen } from "@/components/money/MoneyScreen";
 import { SellScreen } from "@/components/sell/SellScreen";
 import { DraggableFab } from "@/components/capture/DraggableFab";
+import { OPEN_PAY_EVENT } from "@/components/pay/SendPaymentDetails";
+import { BankAlertSheet } from "@/components/pay/BankAlertSheet";
+import { looksLikeBankAlert } from "@/lib/alert/fallback";
+import { PaymentDetailsScreen } from "@/components/pay/PaymentDetailsScreen";
 import { ExpenseSheet } from "@/components/money/ExpenseSheet";
 import { FAB_ACTION_BY_TAB, FAB_INFO, fabVisible, type FabAction } from "@/lib/fab/config";
 import { useDialogOpen, useTyping } from "@/lib/fab/useFabVisibility";
@@ -83,6 +87,8 @@ function Home() {
   const [openProduct, setOpenProduct] = useState<{ key: string; token: number } | null>(null);
   const [addToken, setAddToken] = useState(0);
   const [expenseOpen, setExpenseOpen] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
+  const [alertOpen, setAlertOpen] = useState<{ text: string; token: number } | null>(null);
   const dialogOpen = useDialogOpen();
   const typing = useTyping();
   const [pageId, setPageId] = useState<string | null>(null);
@@ -126,6 +132,12 @@ function Home() {
     window.history.replaceState(null, "", "/");
     void takeSharedItem().then(async (item) => {
       if (!item || (!item.text && item.files.length === 0)) return;
+      // A bank alert shared from Messages or an email app opens the alert flow, not the order flow.
+      if (item.files.length === 0 && looksLikeBankAlert(item.text)) {
+        setTab("order");
+        setAlertOpen({ text: item.text, token: Date.now() });
+        return;
+      }
       if (item.files.length === 0 && (!navigator.onLine || !hasAiConsent())) {
         await captureChatText({ raw_text: item.text, capture_method: "whatsapp_share_sheet" });
         setTab("order");
@@ -134,6 +146,12 @@ function Home() {
       setIncoming({ text: item.text, files: item.files, token: Date.now() });
       setAssistantOpen(true);
     });
+  }, []);
+
+  useEffect(() => {
+    const open = () => setPayOpen(true);
+    window.addEventListener(OPEN_PAY_EVENT, open);
+    return () => window.removeEventListener(OPEN_PAY_EVENT, open);
   }, []);
 
   useEffect(() => {
@@ -170,6 +188,7 @@ function Home() {
             <OrderStream
               onAsk={() => setAssistantOpen(true)}
               onPasteChat={() => setCaptureOpen(true)}
+              onPasteAlert={() => setAlertOpen({ text: "", token: Date.now() })}
               onOpenCustomer={openCustomer}
               openOrder={openOrder}
               onOpenOrderConsumed={() => setOpenOrder(null)}
@@ -194,7 +213,7 @@ function Home() {
         const action = FAB_ACTION_BY_TAB[tab];
         const info = FAB_INFO[action ?? "new_order"];
         const screenOpen =
-          assistantOpen || customersOpen || businessOpen || accountOpen || profileOpen || shopOpen || !!pageId || captureOpen || expenseOpen;
+          payOpen || assistantOpen || customersOpen || businessOpen || accountOpen || profileOpen || shopOpen || !!pageId || captureOpen || expenseOpen;
         return (
           <DraggableFab
             onClick={() => action && pressFab(action)}
@@ -240,7 +259,7 @@ function Home() {
         />
       ) : null}
       {businessOpen ? (
-        <BusinessSheet onClose={() => setBusinessOpen(false)} />
+        <BusinessSheet onClose={() => setBusinessOpen(false)} onOpenPay={() => setPayOpen(true)} />
       ) : null}
       {expenseOpen ? <ExpenseSheet onClose={() => setExpenseOpen(false)} /> : null}
       {accountOpen ? (
@@ -250,8 +269,22 @@ function Home() {
             setAccountOpen(false);
             setShopOpen(true);
           }}
+          onOpenPay={() => setPayOpen(true)}
         />
       ) : null}
+      {alertOpen ? (
+        <BankAlertSheet
+          key={alertOpen.token}
+          initialText={alertOpen.text}
+          onClose={() => setAlertOpen(null)}
+          onOpenOrder={(id) => {
+            setAlertOpen(null);
+            setTab("order");
+            setOpenOrder({ id, token: Date.now() });
+          }}
+        />
+      ) : null}
+      {payOpen ? <PaymentDetailsScreen onClose={() => setPayOpen(false)} /> : null}
       {shopOpen ? <ShopLinkScreen onClose={() => setShopOpen(false)} /> : null}
       {profileOpen ? (
         <ProfileSheet

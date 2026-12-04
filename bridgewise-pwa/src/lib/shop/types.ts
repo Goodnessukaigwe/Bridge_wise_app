@@ -35,7 +35,9 @@ export type PublicItem = {
   sold_out: boolean;
   types?: PublicType[];
 };
-export type PublicShop = { business_name: string; whatsapp_number: string; items: PublicItem[] };
+/** Where to pay. Only accounts the vendor switched on for the shop link ever get here. */
+export type PublicAccount = { bank: string; number: string; name: string };
+export type PublicShop = { business_name: string; whatsapp_number: string; items: PublicItem[]; pay: PublicAccount[] };
 
 /** Buyer to server. */
 export type OrderRequest = {
@@ -81,6 +83,8 @@ export type Storefront = {
   business_name: string;
   whatsapp_number: string;
   items: StoredItem[];
+  /** Payment accounts shown to buyers. Missing on rows made before this feature. */
+  pay_accounts?: PublicAccount[];
   email_backup: boolean;
   updated_at: string;
   rotated_at: string;

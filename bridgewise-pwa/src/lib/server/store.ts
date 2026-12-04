@@ -78,7 +78,7 @@ export interface ServerStore {
     save(
       userId: string,
       slug: string,
-      patch: Partial<Pick<Storefront, "enabled" | "business_name" | "whatsapp_number" | "email_backup">> & { items?: StoredItem[] },
+      patch: Partial<Pick<Storefront, "enabled" | "business_name" | "whatsapp_number" | "email_backup" | "pay_accounts">> & { items?: StoredItem[] },
     ): Promise<Storefront>;
     /** A new slug; the old link stops working at once. */
     rotate(userId: string, newSlug: string): Promise<Storefront | null>;

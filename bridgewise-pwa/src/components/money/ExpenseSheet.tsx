@@ -7,9 +7,21 @@ import { commitExpense } from "@/lib/db/transactions";
 import { parseOptionalNumber } from "@/lib/stock/model";
 
 /** A small 'Add expense' form. Both boxes are optional; at least one detail is needed to save. */
-export function ExpenseSheet({ onClose, onSaved }: { onClose: () => void; onSaved?: () => void }) {
-  const [what, setWhat] = useState("");
-  const [amount, setAmount] = useState("");
+export function ExpenseSheet({
+  onClose,
+  onSaved,
+  initialWhat = "",
+  initialAmount,
+  z,
+}: {
+  onClose: () => void;
+  onSaved?: () => void;
+  initialWhat?: string;
+  initialAmount?: number | null;
+  z?: number;
+}) {
+  const [what, setWhat] = useState(initialWhat);
+  const [amount, setAmount] = useState(initialAmount ? String(initialAmount) : "");
   const [hint, setHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -39,7 +51,7 @@ export function ExpenseSheet({ onClose, onSaved }: { onClose: () => void; onSave
   }
 
   return (
-    <Sheet title="Add expense" onClose={onClose}>
+    <Sheet title="Add expense" onClose={onClose} z={z}>
       <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
         <p className="text-[14px] text-[#556259]">Money you spent that is not stock, like fuel, transport or data. It comes off your profit.</p>
         <label className="label">

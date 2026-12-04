@@ -237,3 +237,20 @@ export async function deleteAccount(
   await store.users.delete(user.id);
   return { ok: true };
 }
+
+/**
+ * Checks the password of the signed-in vendor and changes nothing. The app asks
+ * for it before bank details are changed or removed, so a stranger holding an
+ * unlocked phone cannot quietly send customers' money to their own account.
+ */
+export async function confirmPassword(
+  store: ServerStore,
+  input: { userId: string; password: unknown },
+): Promise<AuthResult> {
+  if (!(await store.hitRateLimit(`confirm:${input.userId}`, 8, 900))) return bad("throttled", 429);
+  const user = await store.users.byId(input.userId);
+  if (!user) return bad("session_ended", 401);
+  const password = typeof input.password === "string" ? input.password : "";
+  if (!password || !(await verifyPassword(password, user.password_hash))) return bad("wrong_password", 401);
+  return { ok: true };
+}

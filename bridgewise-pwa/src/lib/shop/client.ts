@@ -1,5 +1,6 @@
 import { authFetch, currentAccount } from "@/lib/auth/client";
 import { loadBusiness } from "@/lib/business";
+import { publicAccounts } from "@/lib/pay/accounts";
 import { db } from "@/lib/db/dexie";
 import { buildPublishItems, fingerprint } from "@/lib/shop/publish";
 
@@ -53,7 +54,9 @@ export async function currentShopData() {
   const b = loadBusiness();
   const business_name = b?.name.trim() ?? "";
   const whatsapp_number = b?.phone.trim() ?? "";
-  return { items, business_name, whatsapp_number, fp: fingerprint(items, `${business_name}|${whatsapp_number}`) };
+  // Only accounts with "Show on my shop link" switched on are ever published.
+  const pay_accounts = publicAccounts(b?.pay);
+  return { items, business_name, whatsapp_number, pay_accounts, fp: fingerprint(items, `${business_name}|${whatsapp_number}|${JSON.stringify(pay_accounts)}`) };
 }
 
 export type PublishOutcome = { ok: true } | { ok: false; code: "whatsapp_needed" | "offline" | "auth" | "failed" };
@@ -72,6 +75,7 @@ export async function publishShop(enabled?: boolean, extra: { email_backup?: boo
         business_name: data.business_name,
         whatsapp_number: data.whatsapp_number,
         items: data.items,
+        pay_accounts: data.pay_accounts,
       }),
     });
     if (res.status === 401) return { ok: false, code: "auth" };

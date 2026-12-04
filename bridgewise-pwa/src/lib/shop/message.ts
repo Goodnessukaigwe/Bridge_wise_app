@@ -70,3 +70,14 @@ export function cartTotal(prices: Map<string, number | null>, cart: Map<string, 
   }
   return { total, count, hasUnpriced };
 }
+
+/** What the buyer sends after paying: 'Hello, I have paid ₦45,000 for order A7K2.' */
+export function buildPaidMessage(input: { code?: string | null; total: number }): string {
+  const amount = input.total > 0 ? ` ${formatNaira(input.total)}` : "";
+  return `Hello, I have paid${amount}${input.code ? ` for order ${input.code}` : " for my order"}.`;
+}
+
+/** The plain amount for the 'Copy amount' button: digits only, so a banking app accepts it. */
+export function amountToCopy(total: number): string {
+  return String(Math.round(total));
+}

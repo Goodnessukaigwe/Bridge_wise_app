@@ -134,6 +134,7 @@ export function memoryStore() {
               business_name: "",
               whatsapp_number: "",
               items: [],
+              pay_accounts: [],
               email_backup: false,
               created_at: t,
               rotated_at: t,

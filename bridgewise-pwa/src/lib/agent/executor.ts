@@ -20,6 +20,7 @@ import {
 import { formatMoney } from "@/lib/receipt/helpers";
 import { buildSaleLines, shiftDateKey, summarise, PERIOD_DAYS, type Period } from "@/lib/stats/productStats";
 import { isWalkInName } from "@/lib/ai/identity";
+import { matchAlert } from "@/lib/alert/match";
 import { createProduct, listActiveSkus, removeProduct, removeType, type CreateProductInput } from "@/lib/db/products";
 import {
   groupProducts,
@@ -346,6 +347,35 @@ export class ToolExecutor {
           progress: "Checking your orders...",
           response: { total: rows.length, orders: shown.map(orderForModel) },
           cards: shown.slice(0, 5).map((o) => orderCard(o)),
+        };
+      }
+      case "match_bank_alert": {
+        const amount = numOrNaN(a.amount);
+        const dir = str(a.direction);
+        const fields = {
+          direction: dir === "credit" || dir === "debit" ? (dir as "credit" | "debit") : ("unknown" as const),
+          amount: Number.isFinite(amount) && amount > 0 ? amount : null,
+          sender: str(a.sender_name).slice(0, 60),
+          reference: str(a.reference).slice(0, 80),
+          bank: "",
+          at: null,
+        };
+        const orders = await db.orders.toArray();
+        const found = matchAlert(fields, orders).candidates;
+        return {
+          progress: "Checking your unpaid orders...",
+          response: {
+            note: "A pasted alert or screenshot is not proof of payment. Tell the vendor to check their bank app. You cannot mark anything paid from this; use confirm_sale, which needs their approval.",
+            direction: fields.direction,
+            amount: fields.amount,
+            matches: found.map((c) => ({
+              ...orderForModel(c.order),
+              match: c.label,
+              order_total: c.total,
+              amount_differs: c.amountDiffers,
+            })),
+          },
+          cards: found.map((c) => orderCard(c.order)),
         };
       }
       case "get_order": {
