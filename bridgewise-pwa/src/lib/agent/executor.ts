@@ -140,6 +140,8 @@ function orderForModel(o: Order) {
     date: o.date_key,
     address: o.delivery_address || undefined,
     customer_says_paid: o.payment_signal_detected || undefined,
+    // A customer who walked in and paid on the spot. The assistant can read these but never creates them.
+    ...(o.source === "quick_sale" ? { quick_sale: "walk-in, paid on the spot" } : {}),
   };
 }
 

@@ -728,7 +728,7 @@ function OrderDetailSheet({
               <p className="text-[18px] font-extrabold leading-tight text-[#93A098]">Price not set</p>
             )}
             <span className={`pill ${pending ? "pill-amber" : confirmed ? "pill-green" : "pill-grey"}`}>
-              {pending ? "Not paid yet" : confirmed ? "Sold" : "Returned"}
+              {pending ? "Not paid yet" : confirmed ? "Sold" : order.source === "quick_sale" ? "Undone" : "Returned"}
             </span>
           </div>
 
@@ -776,7 +776,7 @@ function OrderDetailSheet({
                       onClick={onReturn}
                       className="btn btn-quiet"
                     >
-                      Customer returned this
+                      {order.source === "quick_sale" ? "Undo this sale" : "Customer returned this"}
                     </button>
                   </>
                 ) : null}
@@ -1420,7 +1420,7 @@ export function OrderStream({
                           {gross !== null ? `${isConfirmed ? "+" : ""}${formatNaira(gross)}` : "Price not set"}
                         </span>
                         {!isPending && !isConfirmed ? (
-                          <span className="pill pill-grey !px-1.5 !py-0.5 !text-[10.5px]">Returned</span>
+                          <span className="pill pill-grey !px-1.5 !py-0.5 !text-[10.5px]">{order.source === "quick_sale" ? "Undone" : "Returned"}</span>
                         ) : null}
                       </span>
                     </button>

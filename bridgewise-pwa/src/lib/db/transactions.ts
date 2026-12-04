@@ -717,6 +717,90 @@ function resolveOrderIdentity(
  * at least one priced line, so a ₦0 sale is never recorded. Lines with no
  * product, a removed product, a menu item or an uncounted product change no stock.
  */
+/**
+ * The Confirm Sale rules, run inside a transaction the caller already opened.
+ * Everything that sells (the order screen, the assistant, a quick sale) goes
+ * through this one body: it deducts counted stock only, aborts rather than let
+ * a counted product go below zero, writes the ledger entry with the capital and
+ * profit split, and does nothing the second time.
+ */
+async function confirmInTx(orderId: string, saleDay: string): Promise<CommitOrderResult> {
+  const order = await db.orders.get(orderId);
+  if (!order) {
+    return { ok: true, outcome: "noop", reason: "missing_order" };
+  }
+  if (order.ledger_committed) {
+    return { ok: true, outcome: "noop", reason: "already_committed" };
+  }
+  if (order.status !== "PENDING_INQUIRY") {
+    return { ok: true, outcome: "noop", reason: "not_pending" };
+  }
+  const gross = orderAmount(order);
+  if (gross === null) {
+    throw new ConfirmAbortedError("amount_needed");
+  }
+
+  const needed = new Map<string, { sku: Sku & { stock_qty: number }; quantity: number }>();
+  const takesStock: boolean[] = [];
+
+  for (const line of order.items) {
+    const sku = line.product_id ? await db.inventory.get(line.product_id) : undefined;
+    if (!sku || !isActive(sku) || !isCounted(sku)) {
+      takesStock.push(false);
+      continue;
+    }
+    takesStock.push(true);
+    const quantity = safeQty(line.quantity);
+    const current = needed.get(sku.sku_id);
+    if (current) {
+      current.quantity += quantity;
+    } else {
+      needed.set(sku.sku_id, { sku, quantity });
+    }
+  }
+
+  for (const { sku, quantity } of needed.values()) {
+    if (sku.stock_qty < quantity) {
+      throw new ConfirmAbortedError("out_of_stock", sku.sku_id);
+    }
+  }
+
+  for (const { sku, quantity } of needed.values()) {
+    const nextQty = sku.stock_qty - quantity;
+    await db.inventory.update(sku.sku_id, {
+      stock_qty: nextQty,
+      status_color: stockColorForSku({
+        ...sku,
+        stock_qty: nextQty,
+      }),
+    });
+  }
+
+  const capital = orderCost(order);
+  const txnSeq = await nextLedgerSeq(saleDay, "SALE");
+  await db.ledger_entries.add({
+    txn_id: nextTxnId(saleDay, "SALE", txnSeq),
+    date_key: saleDay,
+    ref_order_id: order.order_id,
+    entry_type: "SALE",
+    gross_amount: gross,
+    capital_portion: capital,
+    net_profit_portion: gross - capital,
+    created_at: Date.now(),
+  });
+
+  await db.orders.update(order.order_id, {
+    status: "CONFIRMED_SALE",
+    ledger_committed: true,
+    // Remember which lines really took stock, so a return gives back exactly that.
+    items: order.items.map((l, i) => ({ ...l, stock_taken: takesStock[i] })),
+  });
+
+  await recalculateDailyPocketStatement(saleDay);
+
+  return { ok: true, outcome: "committed", order_id: order.order_id };
+}
+
 export async function commitConfirmedOrder(
   orderId: string,
   /** The day the money came in. Defaults to today, not the day the order was started. */
@@ -727,82 +811,7 @@ export async function commitConfirmedOrder(
     return await retryOnAbort(() => db.transaction(
       "rw",
       [db.orders, db.inventory, db.ledger_entries, db.daily_statements],
-      async () => {
-        const order = await db.orders.get(orderId);
-        if (!order) {
-          return { ok: true, outcome: "noop", reason: "missing_order" };
-        }
-        if (order.ledger_committed) {
-          return { ok: true, outcome: "noop", reason: "already_committed" };
-        }
-        if (order.status !== "PENDING_INQUIRY") {
-          return { ok: true, outcome: "noop", reason: "not_pending" };
-        }
-        const gross = orderAmount(order);
-        if (gross === null) {
-          throw new ConfirmAbortedError("amount_needed");
-        }
-
-        const needed = new Map<string, { sku: Sku & { stock_qty: number }; quantity: number }>();
-        const takesStock: boolean[] = [];
-
-        for (const line of order.items) {
-          const sku = line.product_id ? await db.inventory.get(line.product_id) : undefined;
-          if (!sku || !isActive(sku) || !isCounted(sku)) {
-            takesStock.push(false);
-            continue;
-          }
-          takesStock.push(true);
-          const quantity = safeQty(line.quantity);
-          const current = needed.get(sku.sku_id);
-          if (current) {
-            current.quantity += quantity;
-          } else {
-            needed.set(sku.sku_id, { sku, quantity });
-          }
-        }
-
-        for (const { sku, quantity } of needed.values()) {
-          if (sku.stock_qty < quantity) {
-            throw new ConfirmAbortedError("out_of_stock", sku.sku_id);
-          }
-        }
-
-        for (const { sku, quantity } of needed.values()) {
-          const nextQty = sku.stock_qty - quantity;
-          await db.inventory.update(sku.sku_id, {
-            stock_qty: nextQty,
-            status_color: stockColorForSku({
-              ...sku,
-              stock_qty: nextQty,
-            }),
-          });
-        }
-
-        const capital = orderCost(order);
-        const txnSeq = await nextLedgerSeq(saleDay, "SALE");
-        await db.ledger_entries.add({
-          txn_id: nextTxnId(saleDay, "SALE", txnSeq),
-          date_key: saleDay,
-          ref_order_id: order.order_id,
-          entry_type: "SALE",
-          gross_amount: gross,
-          capital_portion: capital,
-          net_profit_portion: gross - capital,
-          created_at: Date.now(),
-        });
-
-        await db.orders.update(order.order_id, {
-          status: "CONFIRMED_SALE",
-          ledger_committed: true,
-          // Remember which lines really took stock, so a return gives back exactly that.
-          items: order.items.map((l, i) => ({ ...l, stock_taken: takesStock[i] })),
-        });
-
-        await recalculateDailyPocketStatement(saleDay);
-
-        return { ok: true, outcome: "committed", order_id: order.order_id };
-      },
+      () => confirmInTx(orderId, saleDay),
     ));
   } catch (error) {
     const aborted = asConfirmAborted(error);
@@ -923,6 +932,120 @@ export async function processReturn(
       return { ok: true, outcome: "refunded", order_id: order.order_id };
     },
   );
+}
+
+export type QuickSaleLine =
+  | { kind: "product"; product_id: string; quantity: number; /** For this sale only. Leave out to use the product's price. */ unit_price?: number | null }
+  | { kind: "other"; amount: number; note?: string };
+
+export type QuickSaleResult =
+  | { ok: true; order_id: string; created: boolean; total: number }
+  | { ok: false; reason: "empty" | "bad_input" | "amount_needed" | "out_of_stock"; sku_id?: string };
+
+export const QUICK_SALE_NAME = "Walk-in sale";
+
+/**
+ * A customer who walks in and pays on the spot. One order is created and then
+ * confirmed with the same Confirm Sale rules as every other sale, all in one
+ * transaction: if any counted product runs short, nothing at all is saved. No
+ * customer record is created. `key` makes a double tap harmless.
+ */
+export async function recordQuickSale(
+  lines: QuickSaleLine[],
+  opts: { key?: string; date_key?: string } = {},
+): Promise<QuickSaleResult> {
+  if (lines.length === 0) return { ok: false, reason: "empty" };
+  const dateKey = opts.date_key ?? todayDateKey();
+  const input = lines.map((l) => {
+    if (l.kind === "other") {
+      const ok = Number.isFinite(l.amount) && l.amount > 0 && l.amount <= 1e9;
+      return ok ? l : null;
+    }
+    const ok = Number.isInteger(l.quantity) && l.quantity >= 1 && l.quantity <= 999 && (l.unit_price == null || (Number.isFinite(l.unit_price) && l.unit_price >= 0));
+    return ok ? l : null;
+  });
+  if (input.some((l) => l === null)) return { ok: false, reason: "bad_input" };
+
+  try {
+    return await retryOnAbort(() =>
+      db.transaction("rw", [db.orders, db.inventory, db.ledger_entries, db.daily_statements], async (): Promise<QuickSaleResult> => {
+        if (opts.key) {
+          const again = await db.orders.filter((o) => o.quick_key === opts.key).first();
+          if (again) return { ok: true, order_id: again.order_id, created: false, total: orderAmount(again) ?? 0 };
+        }
+        const built: OrderLine[] = [];
+        for (const l of input as QuickSaleLine[]) {
+          if (l.kind === "other") {
+            // Not a saved product: no cost, so its profit is treated as unknown like any item with no cost price.
+            built.push({
+              product_id: "",
+              product_name: (l.note ?? "").trim().slice(0, 40) || "Other item",
+              quantity: 1,
+              unit_cost_price: null,
+              unit_selling_price: Math.round(l.amount),
+            });
+          } else {
+            built.push(
+              ...(await buildLines([{ product_id: l.product_id, quantity: l.quantity, ...(l.unit_price !== undefined ? { unit_price: l.unit_price } : {}) }])),
+            );
+          }
+        }
+        const seq = await nextOrderSeq(dateKey);
+        const order: Order = {
+          // The usual order id rule, with 'WalkIn' as the customer part.
+          order_id: nextOrderId("WalkIn", dateKey, seq),
+          customer_name: QUICK_SALE_NAME,
+          items: built,
+          delivery_address: "",
+          status: "PENDING_INQUIRY",
+          ledger_committed: false,
+          capture_method: "manual",
+          date_key: dateKey,
+          seq,
+          created_at: Date.now(),
+          intent_classification: "HIGH_PURCHASE_INTENT",
+          source: "quick_sale",
+          ...(opts.key ? { quick_key: opts.key } : {}),
+        };
+        await db.orders.add(order);
+        const r = await confirmInTx(order.order_id, dateKey);
+        // confirmInTx throws on any refusal, which rolls the whole sale back.
+        if (!(r.ok && r.outcome === "committed")) throw new Error("quick_sale_not_committed");
+        return { ok: true, order_id: order.order_id, created: true, total: orderAmount(order) ?? 0 };
+      }),
+    );
+  } catch (error) {
+    const aborted = asConfirmAborted(error);
+    if (aborted) {
+      return { ok: false, reason: aborted.reason === "amount_needed" || aborted.reason === "empty_items" ? "amount_needed" : "out_of_stock", sku_id: aborted.sku_id };
+    }
+    throw error;
+  }
+}
+
+/**
+ * After a quick sale, the vendor may add who bought. Uses the existing customer
+ * matching (phone, then name). With nothing typed, nothing is created.
+ */
+export async function addCustomerToSale(
+  orderId: string,
+  details: { name?: string; phone?: string },
+): Promise<{ ok: boolean; customer_id?: string }> {
+  const name = (details.name ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
+  const phone = (details.phone ?? "").trim().slice(0, 30);
+  if (!name && !phone) return { ok: true };
+  return db.transaction("rw", [db.orders, db.customers], async () => {
+    const order = await db.orders.get(orderId);
+    if (!order || order.source !== "quick_sale") return { ok: false };
+    const customer = await upsertCustomer({ name, phone });
+    const next: Order = {
+      ...order,
+      ...(customer ? { customer_id: customer.customer_id, customer_name: customer.name } : name ? { customer_name: name } : {}),
+      ...(phone ? { customer_phone: phone } : {}),
+    };
+    await db.orders.put(next);
+    return { ok: true, customer_id: customer?.customer_id };
+  });
 }
 
 /** Statuses that may never be hard-deleted (they carry committed ledger entries). */

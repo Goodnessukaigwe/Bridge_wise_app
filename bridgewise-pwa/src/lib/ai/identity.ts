@@ -57,7 +57,8 @@ const PLACE_STOP = new Set([
 ]);
 
 export function isWalkInName(name: string): boolean {
-  return /^Walk-in \/ Inquiry #\d+$/.test(name.trim());
+  // An enquiry with no name, or a customer who walked in and paid on the spot.
+  return /^Walk-in (?:\/ Inquiry #\d+|sale)$/.test(name.trim());
 }
 
 export function walkInName(seq: number): string {

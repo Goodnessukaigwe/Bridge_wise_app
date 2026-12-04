@@ -12,6 +12,7 @@ import { takeSharedItem } from "@/lib/agent/shareInbox";
 import type { CardOpen } from "@/lib/agent/types";
 import { QuickCaptureModal } from "@/components/capture/QuickCaptureModal";
 import { MoneyScreen } from "@/components/money/MoneyScreen";
+import { SellScreen } from "@/components/sell/SellScreen";
 import { DraggableFab } from "@/components/capture/DraggableFab";
 import { ProfileSheet } from "@/components/shell/ProfileSheet";
 import { ShopLinkScreen } from "@/components/shop/ShopLinkScreen";
@@ -77,6 +78,7 @@ function Home() {
     }
   }, []);
   const [openProduct, setOpenProduct] = useState<{ key: string; token: number } | null>(null);
+  const [addToken, setAddToken] = useState(0);
   const [pageId, setPageId] = useState<string | null>(null);
   const [pageOpen, setPageOpen] = useState(false);
   const [newOrderFor, setNewOrderFor] = useState<NewOrderPrefill | null>(null);
@@ -134,7 +136,7 @@ function Home() {
     <div className="relative flex min-h-0 flex-1 flex-col">
       <main className="min-h-0 flex-1 overflow-y-auto">
         <StockCheckBanner />
-        <div key={tab} style={{ animation: "tabFadeIn 150ms ease" }}>
+        <div key={tab} className="h-full" style={{ animation: "tabFadeIn 150ms ease" }}>
           {tab === "home" && (
             <HomeScreen
               onOpenProfile={() => setProfileOpen(true)}
@@ -161,11 +163,19 @@ function Home() {
               onNewOrderConsumed={() => setNewOrderFor(null)}
             />
           )}
-          {tab === "stock" && <StockRoom openKey={openProduct} />}
+          {tab === "sell" && (
+            <SellScreen
+              onAddProduct={() => {
+                setTab("stock");
+                setAddToken(Date.now());
+              }}
+            />
+          )}
+          {tab === "stock" && <StockRoom openKey={openProduct} addToken={addToken} />}
           {tab === "statement" && <MoneyScreen onGoStock={() => setTab("stock")} />}
         </div>
       </main>
-      {tab !== "statement" ? <DraggableFab onClick={startNewOrder} /> : null}
+      {tab !== "statement" && tab !== "sell" ? <DraggableFab onClick={startNewOrder} /> : null}
       {linkToast !== null ? (
         <button
           type="button"

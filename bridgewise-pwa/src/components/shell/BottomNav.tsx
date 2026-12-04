@@ -1,13 +1,14 @@
 "use client";
 
-import { Boxes, House, Inbox, Wallet } from "lucide-react";
+import { Boxes, House, Inbox, Wallet, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-export type WorkspaceTab = "home" | "order" | "stock" | "statement";
+export type WorkspaceTab = "home" | "order" | "sell" | "stock" | "statement";
 
 const TABS: { id: WorkspaceTab; label: string; icon: LucideIcon }[] = [
   { id: "home", label: "Home", icon: House },
   { id: "order", label: "Orders", icon: Inbox },
+  { id: "sell", label: "Sell", icon: Zap },
   { id: "stock", label: "Stock", icon: Boxes },
   { id: "statement", label: "Money", icon: Wallet },
 ];
@@ -25,10 +26,31 @@ export function BottomNav({
   return (
     <nav
       aria-label="Workspace"
-      className="relative z-10 grid shrink-0 grid-cols-4 border-t border-[#E3EAE6] bg-white px-2 pb-1 pt-1"
+      className="relative z-10 grid shrink-0 grid-cols-5 border-t border-[#E3EAE6] bg-white px-1 pb-1 pt-1"
     >
       {TABS.map(({ id, label, icon: Icon }) => {
         const active = tab === id;
+        if (id === "sell") {
+          // The raised centre button: the one thing a vendor taps all day.
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onTabChange(id)}
+              aria-current={active ? "page" : undefined}
+              className="relative flex min-h-14 flex-col items-center justify-end gap-0.5 px-1 pb-1 text-[11px] font-extrabold leading-tight text-[#0B4D35] active:scale-95"
+            >
+              <span
+                className={`absolute -top-6 flex size-[60px] items-center justify-center rounded-full border-4 border-white bg-[#0B4D35] text-[#C8F169] shadow-[0_8px_18px_-6px_rgba(11,77,53,0.7)] ${
+                  active ? "ring-2 ring-[#C8F169]" : ""
+                }`}
+              >
+                <Icon className="size-7" strokeWidth={2.6} aria-hidden />
+              </span>
+              <span className="mt-8">{label}</span>
+            </button>
+          );
+        }
         return (
           <button
             key={id}

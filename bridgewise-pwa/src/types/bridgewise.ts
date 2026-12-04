@@ -156,7 +156,9 @@ export interface Order {
   /** Total the vendor typed. When set it is the amount of the sale. Optional, not indexed. */
   total_amount?: number | null;
   /** Where the order came from. Missing means the vendor entered it. Not indexed. */
-  source?: "shop_link";
+  source?: "shop_link" | "quick_sale";
+  /** Makes a quick sale safe to repeat: one basket, one sale, even on a double tap. */
+  quick_key?: string;
   /** The server's id for a buyer order. Makes the import safe to repeat. */
   link_id?: string;
   /** The short order code the buyer was shown, e.g. A7K2. */

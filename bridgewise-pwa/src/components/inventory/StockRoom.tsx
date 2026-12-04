@@ -836,8 +836,11 @@ function AddChooser({ onClose, onProduct, onStock }: { onClose: () => void; onPr
 export function StockRoom({
   restockToken,
   openKey,
+  addToken,
 }: {
   restockToken?: number;
+  /** Open the 'Add a product' form straight away (from the Sell screen). */
+  addToken?: number;
   /** Open this product's sheet straight away (from Needs you on Home). */
   openKey?: { key: string; token: number } | null;
 } = {}) {
@@ -862,6 +865,10 @@ export function StockRoom({
   useEffect(() => {
     if (openKey) setOpen(openKey.key);
   }, [openKey]);
+
+  useEffect(() => {
+    if (addToken) setAdding(true);
+  }, [addToken]);
 
   useEffect(() => {
     if (!removedNote) return;

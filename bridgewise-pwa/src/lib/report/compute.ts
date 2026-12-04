@@ -306,7 +306,8 @@ export function computeReport(input: ReportInput): ReportNumbers {
   const topThree = top.slice(0, 3).reduce((s, v) => s + v.spent, 0);
 
   // Inquiries that became sales.
-  const inRangeOrders = orders.filter((o) => inRange(o.date_key, current));
+  // Walk-in quick sales were never enquiries, so they stay out of the enquiry numbers.
+  const inRangeOrders = orders.filter((o) => inRange(o.date_key, current) && o.source !== "quick_sale");
   const becameSales = inRangeOrders.filter((o) => o.status === "CONFIRMED_SALE").length;
   const stillWaiting = inRangeOrders.filter((o) => o.status === "PENDING_INQUIRY").length;
 
