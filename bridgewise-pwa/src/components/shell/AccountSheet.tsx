@@ -1,5 +1,6 @@
 "use client";
 
+import { focusOnce } from "@/lib/ui/focusOnce";
 import { CloudCheck, CloudOff, Landmark, Link2, LogOut, RefreshCw, Trash2, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthGate";
@@ -36,7 +37,7 @@ export function AccountSheet({ onClose, onOpenShopLink, onOpenPay }: { onClose: 
   const [, tick] = useState(0);
 
   useEffect(() => {
-    closeRef.current?.focus();
+    focusOnce(closeRef);
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     const t = setInterval(() => tick((n) => n + 1), 30_000);

@@ -1,5 +1,6 @@
 "use client";
 
+import { focusOnce } from "@/lib/ui/focusOnce";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 
@@ -19,7 +20,7 @@ export function Sheet({
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    closeRef.current?.focus();
+    focusOnce(closeRef);
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };

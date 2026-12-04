@@ -1,5 +1,6 @@
 "use client";
 
+import { focusOnce } from "@/lib/ui/focusOnce";
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, Mail, RefreshCw, Share2, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthGate";
@@ -124,7 +125,7 @@ export function ReportScreen({ onClose, onGoStock }: { onClose: () => void; onGo
   // Slide in.
   useEffect(() => {
     const id = requestAnimationFrame(() => setShown(true));
-    closeRef.current?.focus();
+    focusOnce(closeRef);
     return () => cancelAnimationFrame(id);
   }, []);
 

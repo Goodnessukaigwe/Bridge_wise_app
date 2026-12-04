@@ -1,5 +1,6 @@
 "use client";
 
+import { focusOnce } from "@/lib/ui/focusOnce";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -19,7 +20,7 @@ export function Panel({
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const id = requestAnimationFrame(() => setShown(true));
-    closeRef.current?.focus();
+    focusOnce(closeRef);
     return () => cancelAnimationFrame(id);
   }, []);
   useEffect(() => {

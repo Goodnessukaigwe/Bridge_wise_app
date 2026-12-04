@@ -1,5 +1,6 @@
 "use client";
 
+import { focusOnce } from "@/lib/ui/focusOnce";
 import { Download, MessageCircle, Send, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { BusinessForm } from "@/components/shell/BusinessSheet";
@@ -54,7 +55,7 @@ export function ReceiptSheet({
   }, []);
 
   useEffect(() => {
-    closeRef.current?.focus();
+    focusOnce(closeRef);
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

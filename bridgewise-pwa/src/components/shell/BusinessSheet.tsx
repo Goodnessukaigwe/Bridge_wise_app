@@ -1,5 +1,6 @@
 "use client";
 
+import { focusOnce } from "@/lib/ui/focusOnce";
 import { ImagePlus, Landmark, X } from "lucide-react";
 import { normaliseIdentity, normaliseLink, phoneProblem, tidyPhone } from "@/lib/pay/identity";
 import { useEffect, useId, useRef, useState } from "react";
@@ -194,7 +195,7 @@ export function BusinessSheet({ onClose, onOpenPay, focusShop = false }: { onClo
   const [initial] = useState(() => loadBusiness());
 
   useEffect(() => {
-    closeRef.current?.focus();
+    focusOnce(closeRef);
     // Sent here from 'Add your shop details first': go straight to that section.
     if (focusShop) window.setTimeout(() => document.getElementById("shop-details")?.scrollIntoView({ block: "center" }), 150);
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();

@@ -1,5 +1,6 @@
 "use client";
 
+import { focusOnce } from "@/lib/ui/focusOnce";
 import { Check, ClipboardPaste, Landmark, Search, Share2, X } from "lucide-react";
 import { EmptyState, InboxArt } from "@/components/ui/Illustrations";
 import {
@@ -299,7 +300,7 @@ function NewInquirySheet({
       : false;
 
   useEffect(() => {
-    closeRef.current?.focus();
+    focusOnce(closeRef);
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
@@ -682,7 +683,7 @@ function OrderDetailSheet({
   }, [allOrders, order, linked, index]);
 
   useEffect(() => {
-    closeRef.current?.focus();
+    focusOnce(closeRef);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };

@@ -1,5 +1,6 @@
 "use client";
 
+import { focusOnce } from "@/lib/ui/focusOnce";
 import { ClipboardPaste, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import {
@@ -34,7 +35,7 @@ export function QuickCaptureModal({
 
   useEffect(() => {
     if (!open) return;
-    closeRef.current?.focus();
+    focusOnce(closeRef);
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };

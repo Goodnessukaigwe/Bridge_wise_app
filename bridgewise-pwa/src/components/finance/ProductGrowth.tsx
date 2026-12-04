@@ -1,5 +1,6 @@
 "use client";
 
+import { focusOnce } from "@/lib/ui/focusOnce";
 import { ArrowDown, ArrowUp, Crown, Minus, TrendingUp, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState, PurseArt } from "@/components/ui/Illustrations";
@@ -155,7 +156,7 @@ function ProductDetail({
   const cmp = compareProduct(row.units, row.prevUnits, period);
 
   useEffect(() => {
-    closeRef.current?.focus();
+    focusOnce(closeRef);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
