@@ -3,6 +3,7 @@
 import { Check, Ellipsis, Minus, Plus, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NumPad, padAmount } from "@/components/sell/NumPad";
+import { AssistantButton } from "@/components/shell/AssistantButton";
 import { PhoneField } from "@/components/ui/PhoneField";
 import { Hint, Sheet } from "@/components/ui/Sheet";
 import { Panel } from "@/components/ui/Panel";
@@ -160,7 +161,7 @@ function Stepper({ qty, onChange, max, label }: { qty: number; onChange: (n: num
 
 // ── The screen ───────────────────────────────────────────────────────────────
 
-export function SellScreen({ onAddProduct }: { onAddProduct: () => void }) {
+export function SellScreen({ onAddProduct, onAsk }: { onAddProduct: () => void; onAsk?: () => void }) {
   const skus = useSkus();
   const allSkus = useAllSkus();
   const orders = useOrders();
@@ -374,6 +375,7 @@ export function SellScreen({ onAddProduct }: { onAddProduct: () => void }) {
       <div className="flex shrink-0 flex-col gap-3 px-4 pb-2 pt-2">
       <div className="flex items-center gap-2">
         <h1 className="page-title flex-1">Sell</h1>
+        {onAsk ? <AssistantButton onAsk={onAsk} /> : null}
         <button type="button" onClick={() => setMenuOpen(true)} aria-label="Sell options" className="icon-btn border border-[#E3EAE6] bg-white text-[#0B4D35]">
           <Ellipsis className="size-5" aria-hidden />
         </button>

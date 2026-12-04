@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Search, Share2, X } from "lucide-react";
+import { Check, ClipboardPaste, Search, Share2, X } from "lucide-react";
 import { EmptyState, InboxArt } from "@/components/ui/Illustrations";
 import {
   useEffect,
@@ -25,6 +25,7 @@ import {
 import { attachCustomerToWalkInOrder, saveCustomerPhone, setCustomerPhone } from "@/lib/db/customers";
 import { CustomerSearch } from "@/components/customers/CustomerSearch";
 import { formatPhoneDisplay, openLink, whatsappUrl } from "@/lib/whatsapp";
+import { AssistantButton } from "@/components/shell/AssistantButton";
 import { buildCustomerIndex, findCustomerIn } from "@/lib/db/customerMatch";
 import { customerId, db } from "@/lib/db/dexie";
 import {
@@ -257,11 +258,13 @@ function NewInquirySheet({
   customers,
   prefill,
   onClose,
+  onPasteChat,
 }: {
   skus: Sku[];
   customers: Customer[];
   prefill?: NewOrderPrefill | null;
   onClose: () => void;
+  onPasteChat?: () => void;
 }) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -413,6 +416,19 @@ function NewInquirySheet({
               <X className="size-5" aria-hidden />
             </button>
           </div>
+          {onPasteChat ? (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onPasteChat();
+              }}
+              className="btn btn-secondary mb-3 w-full !min-h-12"
+            >
+              <ClipboardPaste className="size-5" aria-hidden />
+              Paste a WhatsApp chat
+            </button>
+          ) : null}
           <p className="mb-4 text-[15px] leading-relaxed text-[#5D6B63]">
             Fill in what you know. This saves the order as <b>Not paid yet</b>.
             Your stock and money stay the same until you tap <b>Mark as sold</b>.
@@ -1138,12 +1154,17 @@ function DevShortcuts({
 type OrderFilter = "all" | "pending" | "sold";
 
 export function OrderStream({
+  onAsk,
+  onPasteChat,
   onOpenCustomer,
   newOrderFor,
   onNewOrderConsumed,
   openOrder,
   onOpenOrderConsumed,
 }: {
+  onAsk?: () => void;
+  /** Opens the old Quick Capture, to turn a pasted WhatsApp chat into an order. */
+  onPasteChat?: () => void;
   onOpenCustomer: (customerId: string) => void;
   newOrderFor?: NewOrderPrefill | null;
   onNewOrderConsumed?: () => void;
@@ -1310,6 +1331,7 @@ export function OrderStream({
         <div className="min-w-0 flex-1">
           <h1 className="page-title">Orders</h1>
         </div>
+        {onAsk ? <AssistantButton onAsk={onAsk} /> : null}
         <button
           type="button"
           onClick={() => setSearchOpen(!searchOpen)}
@@ -1442,6 +1464,7 @@ export function OrderStream({
           customers={customers}
           prefill={prefill}
           onClose={() => setSheetOpen(false)}
+          onPasteChat={onPasteChat}
         />
       ) : null}
 

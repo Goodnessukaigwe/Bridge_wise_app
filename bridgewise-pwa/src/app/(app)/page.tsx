@@ -14,6 +14,9 @@ import { QuickCaptureModal } from "@/components/capture/QuickCaptureModal";
 import { MoneyScreen } from "@/components/money/MoneyScreen";
 import { SellScreen } from "@/components/sell/SellScreen";
 import { DraggableFab } from "@/components/capture/DraggableFab";
+import { ExpenseSheet } from "@/components/money/ExpenseSheet";
+import { FAB_ACTION_BY_TAB, FAB_INFO, fabVisible, type FabAction } from "@/lib/fab/config";
+import { useDialogOpen, useTyping } from "@/lib/fab/useFabVisibility";
 import { ProfileSheet } from "@/components/shell/ProfileSheet";
 import { ShopLinkScreen } from "@/components/shop/ShopLinkScreen";
 import { useShopPublisher } from "@/lib/shop/usePublisher";
@@ -79,6 +82,9 @@ function Home() {
   }, []);
   const [openProduct, setOpenProduct] = useState<{ key: string; token: number } | null>(null);
   const [addToken, setAddToken] = useState(0);
+  const [expenseOpen, setExpenseOpen] = useState(false);
+  const dialogOpen = useDialogOpen();
+  const typing = useTyping();
   const [pageId, setPageId] = useState<string | null>(null);
   const [pageOpen, setPageOpen] = useState(false);
   const [newOrderFor, setNewOrderFor] = useState<NewOrderPrefill | null>(null);
@@ -98,6 +104,12 @@ function Home() {
     else if (open.screen === "stock") setTab("stock");
     else if (open.screen === "statement") setTab("statement");
     else setTab("order");
+  }
+
+  function pressFab(action: FabAction) {
+    if (action === "new_order") startNewOrder();
+    else if (action === "add_product") setAddToken(Date.now());
+    else setExpenseOpen(true);
   }
 
   function startNewOrder() {
@@ -156,6 +168,8 @@ function Home() {
           )}
           {tab === "order" && (
             <OrderStream
+              onAsk={() => setAssistantOpen(true)}
+              onPasteChat={() => setCaptureOpen(true)}
               onOpenCustomer={openCustomer}
               openOrder={openOrder}
               onOpenOrderConsumed={() => setOpenOrder(null)}
@@ -165,17 +179,32 @@ function Home() {
           )}
           {tab === "sell" && (
             <SellScreen
+              onAsk={() => setAssistantOpen(true)}
               onAddProduct={() => {
                 setTab("stock");
                 setAddToken(Date.now());
               }}
             />
           )}
-          {tab === "stock" && <StockRoom openKey={openProduct} addToken={addToken} />}
-          {tab === "statement" && <MoneyScreen onGoStock={() => setTab("stock")} />}
+          {tab === "stock" && <StockRoom onAsk={() => setAssistantOpen(true)} openKey={openProduct} addToken={addToken} />}
+          {tab === "statement" && <MoneyScreen onAsk={() => setAssistantOpen(true)} onGoStock={() => setTab("stock")} />}
         </div>
       </main>
-      {tab !== "statement" && tab !== "sell" ? <DraggableFab onClick={startNewOrder} /> : null}
+      {(() => {
+        const action = FAB_ACTION_BY_TAB[tab];
+        const info = FAB_INFO[action ?? "new_order"];
+        const screenOpen =
+          assistantOpen || customersOpen || businessOpen || accountOpen || profileOpen || shopOpen || !!pageId || captureOpen || expenseOpen;
+        return (
+          <DraggableFab
+            onClick={() => action && pressFab(action)}
+            name={info.name}
+            label={info.label}
+            pageKey={`${tab}:${action ?? "none"}`}
+            hidden={!fabVisible({ action, screenOpen, dialogOpen, typing })}
+          />
+        );
+      })()}
       {linkToast !== null ? (
         <button
           type="button"
@@ -213,6 +242,7 @@ function Home() {
       {businessOpen ? (
         <BusinessSheet onClose={() => setBusinessOpen(false)} />
       ) : null}
+      {expenseOpen ? <ExpenseSheet onClose={() => setExpenseOpen(false)} /> : null}
       {accountOpen ? (
         <AccountSheet
           onClose={() => setAccountOpen(false)}

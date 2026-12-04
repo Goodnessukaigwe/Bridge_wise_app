@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { EmptyState, ShelfArt } from "@/components/ui/Illustrations";
 import { Hint, Sheet } from "@/components/ui/Sheet";
 import { RestockSheet } from "@/components/inventory/RestockSheet";
+import { AssistantButton } from "@/components/shell/AssistantButton";
 import { useOrders, useSkus } from "@/lib/db/hooks";
 import {
   addType,
@@ -760,7 +761,7 @@ function ProductSheet({
                       className="btn btn-quiet !min-h-11 !rounded-xl !px-3 text-[13px]"
                     >
                       <PackagePlus className="size-4" aria-hidden />
-                      Add stock
+                      Add new stock
                     </button>
                   ) : null}
                   {group.hasTypes ? (
@@ -810,34 +811,13 @@ function ProductSheet({
 
 // ── The screen ───────────────────────────────────────────────────────────────
 
-function AddChooser({ onClose, onProduct, onStock }: { onClose: () => void; onProduct: () => void; onStock: () => void }) {
-  const row =
-    "flex min-h-14 w-full items-center gap-3 rounded-2xl border border-[#E3EAE6] px-3 text-left text-[15px] font-extrabold text-[#0F1A14] active:bg-[#EEF3F0]";
-  return (
-    <Sheet title="Add to your stock" onClose={onClose} z={55}>
-      <div className="flex flex-col gap-2">
-        <button type="button" className={row} onClick={onProduct}>
-          <span className="flex size-9 items-center justify-center rounded-xl bg-[#E4F1EA] text-[#0B4D35]">
-            <Plus className="size-5" aria-hidden />
-          </span>
-          New product
-        </button>
-        <button type="button" className={row} onClick={onStock}>
-          <span className="flex size-9 items-center justify-center rounded-xl bg-[#E4F1EA] text-[#0B4D35]">
-            <PackagePlus className="size-5" aria-hidden />
-          </span>
-          New stock came in
-        </button>
-      </div>
-    </Sheet>
-  );
-}
-
 export function StockRoom({
   restockToken,
   openKey,
   addToken,
+  onAsk,
 }: {
+  onAsk?: () => void;
   restockToken?: number;
   /** Open the 'Add a product' form straight away (from the Sell screen). */
   addToken?: number;
@@ -847,7 +827,6 @@ export function StockRoom({
   const skus = useSkus();
   const orders = useOrders();
   const [adding, setAdding] = useState(false);
-  const [chooser, setChooser] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [edit, setEdit] = useState<{ sku: Sku; productLevel: boolean } | null>(null);
@@ -915,6 +894,7 @@ export function StockRoom({
     <section className="flex min-h-full flex-col gap-3 px-4 pb-28 pt-2">
       <div className="flex items-center gap-2">
         <h1 className="page-title flex-1">Stock</h1>
+        {onAsk ? <AssistantButton onAsk={onAsk} /> : null}
         <button
           type="button"
           onClick={() => setSearchOpen(!searchOpen)}
@@ -923,14 +903,6 @@ export function StockRoom({
           className="icon-btn border border-[#E3EAE6] bg-white text-[#0B4D35]"
         >
           <Search className="size-5" aria-hidden />
-        </button>
-        <button
-          type="button"
-          onClick={() => setChooser(true)}
-          aria-label="Add a product or new stock"
-          className="icon-btn bg-[#0B4D35] text-[#C8F169]"
-        >
-          <Plus className="size-5" strokeWidth={2.6} aria-hidden />
         </button>
       </div>
 
@@ -976,19 +948,6 @@ export function StockRoom({
         </>
       )}
 
-      {chooser ? (
-        <AddChooser
-          onClose={() => setChooser(false)}
-          onProduct={() => {
-            setChooser(false);
-            setAdding(true);
-          }}
-          onStock={() => {
-            setChooser(false);
-            setRestock({ skuId: "" });
-          }}
-        />
-      ) : null}
       {adding ? <ProductFormSheet onClose={() => setAdding(false)} /> : null}
 
       {openGroup ? (

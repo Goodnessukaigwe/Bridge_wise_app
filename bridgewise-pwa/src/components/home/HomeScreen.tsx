@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronRight, Share2, Sparkles } from "lucide-react";
+import { ChevronRight, Share2 } from "lucide-react";
+import { AssistantButton } from "@/components/shell/AssistantButton";
 import { useMemo, useState } from "react";
 import { MiniBars } from "@/components/money/MiniBars";
 import { ReportScreen } from "@/components/report/ReportScreen";
@@ -133,14 +134,7 @@ export function HomeScreen({
           >
             <Share2 className="size-5" aria-hidden />
           </button>
-          <button
-            type="button"
-            onClick={onAsk}
-            aria-label="Ask the OnRecord assistant"
-            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-white active:bg-white/25"
-          >
-            <Sparkles className="size-5" aria-hidden />
-          </button>
+          <AssistantButton onAsk={onAsk} tone="dark" />
         </div>
 
         <button type="button" onClick={onGoMoney} className="mt-3 block w-full text-left">

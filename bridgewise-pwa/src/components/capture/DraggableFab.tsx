@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
+import { FAB_LABEL_MS } from "@/lib/fab/config";
 import { useEffect, useRef, useState } from "react";
 
 const STORAGE_KEY = "fab_position_plus";
@@ -32,12 +33,31 @@ function loadPosition(): Resting {
 }
 
 /**
- * The green plus that starts a new order. Positioned absolutely inside its
- * offset parent (the app container), draggable, and snaps to the nearest
- * left/right edge on release. It never leaves the app body or covers the tab bar.
+ * The green plus. What it does depends on the page (see src/lib/fab/config.ts).
+ * Positioned absolutely inside its offset parent (the app container),
+ * draggable, and snaps to the nearest left/right edge on release. It never
+ * leaves the app body or covers the tab bar. One saved position for all pages.
+ * When the page changes the icon pops and a short label shows beside it.
  */
-export function DraggableFab({ onClick }: { onClick: () => void }) {
+export function DraggableFab({
+  onClick,
+  name,
+  label,
+  pageKey,
+  hidden = false,
+}: {
+  onClick: () => void;
+  /** What a screen reader hears. */
+  name: string;
+  /** The short pill beside the button. */
+  label: string;
+  /** Changes when the page changes: it triggers the pop and the label. */
+  pageKey: string;
+  hidden?: boolean;
+}) {
   const btnRef = useRef<HTMLButtonElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [showLabel, setShowLabel] = useState(false);
   const [resting, setResting] = useState<Resting>({
     edge: "right",
     bottom: DEFAULT_BOTTOM,
@@ -57,8 +77,16 @@ export function DraggableFab({ onClick }: { onClick: () => void }) {
     setResting(loadPosition());
   }, []);
 
+  // A quick label whenever the page changes, so the button's job is always clear.
+  useEffect(() => {
+    if (hidden) return;
+    setShowLabel(true);
+    const t = window.setTimeout(() => setShowLabel(false), FAB_LABEL_MS);
+    return () => window.clearTimeout(t);
+  }, [pageKey, hidden]);
+
   function bounds() {
-    const container = btnRef.current?.parentElement;
+    const container = wrapRef.current?.parentElement;
     if (!container) return null;
     const rect = container.getBoundingClientRect();
     const nav = container.querySelector("nav")?.getBoundingClientRect();
@@ -150,32 +178,47 @@ export function DraggableFab({ onClick }: { onClick: () => void }) {
   }
 
   const style: React.CSSProperties = drag
-    ? { left: drag.left, top: drag.top, touchAction: "none" }
-    : {
-        [resting.edge]: EDGE_GAP,
-        bottom: resting.bottom,
-        touchAction: "none",
-      };
+    ? { left: drag.left, top: drag.top }
+    : { [resting.edge]: EDGE_GAP, bottom: resting.bottom };
+  const labelOnLeft = (drag ? drag.left + SIZE / 2 >= (wrapRef.current?.parentElement?.getBoundingClientRect().width ?? 0) / 2 : resting.edge === "right");
 
   return (
-    <button
-      ref={btnRef}
-      type="button"
-      onClick={() => {
-        if (suppressClick.current) return;
-        onClick();
-      }}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={finish}
-      onPointerCancel={finish}
-      aria-label="New order"
+    <div
+      ref={wrapRef}
       style={style}
-      className={`absolute z-30 flex size-14 select-none items-center justify-center rounded-full bg-[#C8F169] text-[#0B4D35] shadow-[0_8px_16px_-8px_rgba(11,77,53,0.7)] outline-dashed outline-2 outline-offset-4 outline-[#0B4D35]/40 ${
-        drag ? "" : "active:scale-95"
+      aria-hidden={hidden || undefined}
+      className={`absolute z-30 size-14 transition-[opacity,transform] duration-200 motion-reduce:transition-none ${
+        hidden ? "pointer-events-none scale-90 opacity-0" : "scale-100 opacity-100"
       }`}
     >
-      <Plus className="size-7" strokeWidth={2.6} aria-hidden />
-    </button>
+      <span
+        aria-hidden
+        className={`pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-[#0F1A14] px-3.5 py-2 text-[14px] font-extrabold text-white shadow-lg transition-[opacity,transform] duration-300 motion-reduce:transition-none ${
+          labelOnLeft ? "right-[64px]" : "left-[64px]"
+        } ${showLabel && !drag && !hidden ? "translate-x-0 opacity-100" : labelOnLeft ? "translate-x-2 opacity-0" : "-translate-x-2 opacity-0"}`}
+      >
+        {label}
+      </span>
+      <button
+        ref={btnRef}
+        type="button"
+        tabIndex={hidden ? -1 : 0}
+        onClick={() => {
+          if (suppressClick.current) return;
+          onClick();
+        }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={finish}
+        onPointerCancel={finish}
+        aria-label={name}
+        style={{ touchAction: "none" }}
+        className={`flex size-14 select-none items-center justify-center rounded-full bg-[#C8F169] text-[#0B4D35] shadow-[0_8px_16px_-8px_rgba(11,77,53,0.7)] outline-dashed outline-2 outline-offset-4 outline-[#0B4D35]/40 ${
+          drag ? "" : "active:scale-95"
+        }`}
+      >
+        <Plus key={pageKey} className="anim-pop size-7" strokeWidth={2.6} aria-hidden />
+      </button>
+    </div>
   );
 }

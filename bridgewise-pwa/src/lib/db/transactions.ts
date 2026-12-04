@@ -226,12 +226,6 @@ export async function sevenDayVelocity(
 export { createSku, createProduct, updateSku } from "@/lib/db/products";
 export type { CreateSkuInput, CreateProductInput, UpdateSkuInput } from "@/lib/db/products";
 
-function assertPositiveMoney(value: number, label: string): void {
-  if (!Number.isFinite(value) || value <= 0) {
-    throw new Error(`${label} must be more than 0`);
-  }
-}
-
 async function nextOrderSeq(dateKey: string): Promise<number> {
   const rows = await db.orders.where("date_key").equals(dateKey).toArray();
   return rows.reduce((max, row) => Math.max(max, row.seq), 0) + 1;
@@ -315,7 +309,10 @@ export type CommitExpenseInput = {
 export async function commitExpense(
   input: CommitExpenseInput,
 ): Promise<{ txn_id: string; date_key: string }> {
-  assertPositiveMoney(input.amount, "The amount");
+  // The amount may be left blank (saved as ₦0 and shown as 'Amount not set'); only a bad number is refused.
+  if (!Number.isFinite(input.amount) || input.amount < 0) {
+    throw new Error("The amount must be 0 or more");
+  }
   const dateKey = input.date_key ?? todayDateKey();
   const category = input.category?.trim() ?? "";
   const note = input.note?.trim() ?? "";

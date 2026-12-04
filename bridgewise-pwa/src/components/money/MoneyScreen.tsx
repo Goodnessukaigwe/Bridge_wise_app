@@ -6,6 +6,7 @@ import { ProductGrowth } from "@/components/finance/ProductGrowth";
 import { MiniBars } from "@/components/money/MiniBars";
 import { ReportScreen } from "@/components/report/ReportScreen";
 import { CountUp } from "@/components/ui/CountUp";
+import { AssistantButton } from "@/components/shell/AssistantButton";
 import { Panel } from "@/components/ui/Panel";
 import { todayDateKey } from "@/lib/db/dexie";
 import { useAllLedger, useAllSkus, useOrders } from "@/lib/db/hooks";
@@ -47,7 +48,7 @@ function Row({ title, sub, amount, tone }: { title: string; sub?: string; amount
 }
 
 /** Money tab: one layout for every period. */
-export function MoneyScreen({ onGoStock }: { onGoStock?: () => void }) {
+export function MoneyScreen({ onGoStock, onAsk }: { onGoStock?: () => void; onAsk?: () => void }) {
   const today = todayDateKey();
   const ledger = useAllLedger();
   const orders = useOrders();
@@ -84,7 +85,10 @@ export function MoneyScreen({ onGoStock }: { onGoStock?: () => void }) {
 
   return (
     <section className="flex min-h-full flex-col gap-3 px-4 pb-8 pt-2">
-      <h1 className="page-title">Money</h1>
+      <div className="flex items-center gap-2">
+        <h1 className="page-title flex-1">Money</h1>
+        {onAsk ? <AssistantButton onAsk={onAsk} /> : null}
+      </div>
 
       <div role="group" aria-label="Period" className="flex gap-1 rounded-2xl bg-[#E7EEEA] p-1">
         {MONEY_PERIODS.map((p) => (
