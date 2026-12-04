@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { BuyerOrder, PushSub, Storefront } from "@/lib/shop/types";
 import type { ServerRow, SyncStore } from "@/lib/sync/model";
 import type { AppUser, EmailCode, RefreshRow, ServerStore } from "@/lib/server/store";
 
@@ -12,6 +13,9 @@ export function memoryStore() {
   const tokens = new Map<string, RefreshRow>();
   const rates = new Map<string, { start: number; count: number }>();
   const sync = new Map<string, ServerRow>(); // `${user}|${store}|${id}`
+  const storefronts = new Map<string, Storefront>(); // by user id
+  const buyerRows = new Map<string, BuyerOrder>();
+  const pushRows = new Map<string, PushSub>(); // by endpoint
   let clock = Date.parse("2026-11-28T00:00:00.000Z");
   let fail = 0;
 
@@ -108,6 +112,99 @@ export function memoryStore() {
       }
       r.count++;
       return r.count <= limit;
+    },
+    shop: {
+      async get(userId) {
+        const r = storefronts.get(userId);
+        return r ? structuredClone(r) : null;
+      },
+      async bySlug(slug) {
+        const r = [...storefronts.values()].find((x) => x.slug === slug);
+        return r ? structuredClone(r) : null;
+      },
+      async save(userId, slug, patch) {
+        const t = now();
+        const cur = storefronts.get(userId);
+        const next: Storefront = cur
+          ? { ...cur, ...structuredClone(patch), updated_at: t }
+          : {
+              user_id: userId,
+              slug,
+              enabled: false,
+              business_name: "",
+              whatsapp_number: "",
+              items: [],
+              email_backup: false,
+              created_at: t,
+              rotated_at: t,
+              updated_at: t,
+              ...structuredClone(patch),
+            };
+        storefronts.set(userId, next);
+        return structuredClone(next);
+      },
+      async rotate(userId, newSlug) {
+        const cur = storefronts.get(userId);
+        if (!cur) return null;
+        const t = now();
+        const next = { ...cur, slug: newSlug, rotated_at: t, updated_at: t };
+        storefronts.set(userId, next);
+        return structuredClone(next);
+      },
+    },
+    buyerOrders: {
+      async create(o) {
+        const row: BuyerOrder = { ...structuredClone(o), id: randomUUID(), created_at: now(), imported_at: null };
+        buyerRows.set(row.id, row);
+        return structuredClone(row);
+      },
+      async pending(userId, limit) {
+        return [...buyerRows.values()]
+          .filter((r) => r.user_id === userId && !r.imported_at)
+          .sort((a, b) => a.created_at.localeCompare(b.created_at))
+          .slice(0, limit)
+          .map((r) => structuredClone(r));
+      },
+      async ack(userId, ids) {
+        for (const id of ids) {
+          const r = buyerRows.get(id);
+          if (r && r.user_id === userId && !r.imported_at) r.imported_at = now();
+        }
+      },
+      async count(userId) {
+        return [...buyerRows.values()].filter((r) => r.user_id === userId).length;
+      },
+      async codeTaken(userId, code) {
+        return [...buyerRows.values()].some((r) => r.user_id === userId && r.code === code && !r.imported_at);
+      },
+      async purge(days) {
+        const cutoff = Date.now() - days * 86_400_000;
+        for (const [id, r] of buyerRows) if (r.imported_at && Date.parse(r.imported_at) < cutoff) buyerRows.delete(id);
+      },
+      /** Tests only. */
+      _backdateImported(id: string, daysAgo: number) {
+        const r = buyerRows.get(id);
+        if (r) r.imported_at = new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+      },
+      _all() {
+        return [...buyerRows.values()].map((r) => structuredClone(r));
+      },
+    } as ServerStore["buyerOrders"] & { _backdateImported(id: string, d: number): void; _all(): BuyerOrder[] },
+    push: {
+      async upsert(sub) {
+        pushRows.set(sub.endpoint, { ...structuredClone(sub), created_at: sub.created_at ?? now() });
+      },
+      async list(userId) {
+        return [...pushRows.values()].filter((r) => r.user_id === userId).map((r) => structuredClone(r));
+      },
+      async remove(endpoint, userId) {
+        const r = pushRows.get(endpoint);
+        if (r && (!userId || r.user_id === userId)) pushRows.delete(endpoint);
+      },
+      async touch(endpoint) {
+        const r = pushRows.get(endpoint);
+        if (r) r.last_success_at = now();
+      },
     },
     sync: {
       async get(userId, s, ids) {

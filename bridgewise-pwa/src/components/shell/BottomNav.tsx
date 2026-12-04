@@ -15,9 +15,12 @@ const TABS: { id: WorkspaceTab; label: string; icon: LucideIcon }[] = [
 export function BottomNav({
   tab,
   onTabChange,
+  ordersNew = 0,
 }: {
   tab: WorkspaceTab;
   onTabChange: (tab: WorkspaceTab) => void;
+  /** New orders from the shop link that have not been opened yet. */
+  ordersNew?: number;
 }) {
   return (
     <nav
@@ -37,11 +40,17 @@ export function BottomNav({
             }`}
           >
             <span
-              className={`flex h-7 w-12 items-center justify-center rounded-[10px] transition-colors ${
+              className={`relative flex h-7 w-12 items-center justify-center rounded-[10px] transition-colors ${
                 active ? "bg-[#C8F169]" : ""
               }`}
             >
               <Icon className="size-[22px]" strokeWidth={active ? 2.4 : 2} aria-hidden />
+              {id === "order" && ordersNew > 0 ? (
+                <span className="absolute -right-0.5 -top-1 flex min-w-[18px] items-center justify-center rounded-full bg-[#B93A3A] px-1 text-[10px] font-extrabold leading-[18px] text-white">
+                  <span className="sr-only">{ordersNew} new, </span>
+                  {ordersNew > 9 ? "9+" : ordersNew}
+                </span>
+              ) : null}
             </span>
             {label}
           </button>

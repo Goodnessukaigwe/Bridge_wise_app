@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { BuyerOrder, PushSub, Storefront } from "@/lib/shop/types";
 import type { ServerRow, SyncStore } from "@/lib/sync/model";
 import type { AppUser, EmailCode, RefreshRow, ServerStore } from "@/lib/server/store";
 
@@ -122,6 +123,76 @@ export function supabaseStore(): ServerStore {
         "rate",
       );
       return allowed === true;
+    },
+    shop: {
+      async get(userId) {
+        return check(await db.from("storefronts").select("*").eq("user_id", userId).maybeSingle(), "shop_get") as Storefront | null;
+      },
+      async bySlug(slug) {
+        return check(await db.from("storefronts").select("*").eq("slug", slug).maybeSingle(), "shop_slug") as Storefront | null;
+      },
+      async save(userId, slug, patch) {
+        const existing = check(await db.from("storefronts").select("user_id").eq("user_id", userId).maybeSingle(), "shop_exists");
+        const row = { ...patch, updated_at: new Date().toISOString() };
+        if (!existing) {
+          return check(await db.from("storefronts").insert({ user_id: userId, slug, ...row }).select("*").single(), "shop_create") as Storefront;
+        }
+        return check(await db.from("storefronts").update(row).eq("user_id", userId).select("*").single(), "shop_update") as Storefront;
+      },
+      async rotate(userId, newSlug) {
+        const now = new Date().toISOString();
+        return check(
+          await db.from("storefronts").update({ slug: newSlug, rotated_at: now, updated_at: now }).eq("user_id", userId).select("*").maybeSingle(),
+          "shop_rotate",
+        ) as Storefront | null;
+      },
+    },
+    buyerOrders: {
+      async create(o) {
+        return check(await db.from("buyer_orders").insert(o).select("*").single(), "buyer_create") as BuyerOrder;
+      },
+      async pending(userId, limit) {
+        return (check(
+          await db.from("buyer_orders").select("*").eq("user_id", userId).is("imported_at", null).order("created_at", { ascending: true }).limit(limit),
+          "buyer_pending",
+        ) ?? []) as BuyerOrder[];
+      },
+      async ack(userId, ids) {
+        if (ids.length === 0) return;
+        check(
+          await db.from("buyer_orders").update({ imported_at: new Date().toISOString() }).eq("user_id", userId).in("id", ids).is("imported_at", null),
+          "buyer_ack",
+        );
+      },
+      async count(userId) {
+        const r = await db.from("buyer_orders").select("id", { count: "exact", head: true }).eq("user_id", userId);
+        if (r.error) throw new Error(`db_buyer_count_${r.error.code ?? "error"}`);
+        return r.count ?? 0;
+      },
+      async codeTaken(userId, code) {
+        const rows = check(await db.from("buyer_orders").select("id").eq("user_id", userId).eq("code", code).is("imported_at", null).limit(1), "buyer_code") as unknown[] | null;
+        return (rows?.length ?? 0) > 0;
+      },
+      async purge(days) {
+        const cutoff = new Date(Date.now() - days * 86_400_000).toISOString();
+        check(await db.from("buyer_orders").delete().lt("imported_at", cutoff), "buyer_purge");
+      },
+    },
+    push: {
+      async upsert(sub) {
+        check(await db.from("push_subscriptions").upsert(sub, { onConflict: "endpoint" }), "push_upsert");
+      },
+      async list(userId) {
+        return (check(await db.from("push_subscriptions").select("*").eq("user_id", userId), "push_list") ?? []) as PushSub[];
+      },
+      async remove(endpoint, userId) {
+        let q = db.from("push_subscriptions").delete().eq("endpoint", endpoint);
+        if (userId) q = q.eq("user_id", userId);
+        check(await q, "push_remove");
+      },
+      async touch(endpoint) {
+        check(await db.from("push_subscriptions").update({ last_success_at: new Date().toISOString() }).eq("endpoint", endpoint), "push_touch");
+      },
     },
     sync: {
       async get(userId, store, ids) {

@@ -24,9 +24,9 @@ import {
 } from "@/lib/stock/model";
 import { attachCustomerToWalkInOrder, saveCustomerPhone, setCustomerPhone } from "@/lib/db/customers";
 import { CustomerSearch } from "@/components/customers/CustomerSearch";
-import { formatPhoneDisplay } from "@/lib/whatsapp";
+import { formatPhoneDisplay, openLink, whatsappUrl } from "@/lib/whatsapp";
 import { buildCustomerIndex, findCustomerIn } from "@/lib/db/customerMatch";
-import { customerId } from "@/lib/db/dexie";
+import { customerId, db } from "@/lib/db/dexie";
 import {
   cancelOrArchiveOrder,
   commitConfirmedOrder,
@@ -620,6 +620,11 @@ function OrderDetailSheet({
   const noAmount = pending && gross === null;
   const needsRestock = pending && orderNeedsRestock(order, skus);
   const amountRef = useRef<HTMLInputElement>(null);
+  // Opening the order is how the vendor says they have seen it.
+  useEffect(() => {
+    if (order.link_new) void db.orders.update(order.order_id, { link_new: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order.order_id]);
   const [amountDraft, setAmountDraft] = useState(
     typeof order.total_amount === "number" ? String(order.total_amount) : "",
   );
@@ -786,6 +791,33 @@ function OrderDetailSheet({
               </button>
             ) : null}
           </div>
+
+          {order.source === "shop_link" ? (
+            <div className="mb-4 rounded-2xl border border-[#C9E0D2] bg-[#EEF6F1] p-3 text-[14px]">
+              <p className="text-[12.5px] font-extrabold uppercase tracking-wide text-[#11674A]">
+                From your link{order.link_code ? ` · order ${order.link_code}` : ""}
+              </p>
+              <p className="mt-1 font-bold text-[#0F1A14]">{order.customer_name}</p>
+              {order.customer_phone ? <p className="amount text-[#2F3D35]">{formatPhoneDisplay(order.customer_phone)}</p> : null}
+              {order.buyer_note ? <p className="mt-1 whitespace-pre-wrap text-[#2F3D35]">{order.buyer_note}</p> : null}
+              {normalisePhone(order.customer_phone) ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    openLink(
+                      whatsappUrl(
+                        `Hello ${order.customer_name}, thank you for your order${order.link_code ? ` ${order.link_code}` : ""}.`,
+                        order.customer_phone,
+                      ),
+                    )
+                  }
+                  className="btn btn-lime mt-2 w-full !min-h-11"
+                >
+                  Open their WhatsApp chat
+                </button>
+              ) : null}
+            </div>
+          ) : null}
 
           {/* Tab switcher */}
           <div className="mb-4 flex gap-1 rounded-2xl bg-[#EEF3F0] p-1">
@@ -1362,11 +1394,19 @@ export function OrderStream({
                         {order.customer_name.trim().charAt(0).toUpperCase() || "?"}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-bold text-[#0F1A14]">{order.customer_name}</span>
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate text-[15px] font-bold text-[#0F1A14]">{order.customer_name}</span>
+                          {order.link_new ? (
+                            <span className="pill pill-lime shrink-0 !px-1.5 !py-0.5 !text-[10.5px]">New</span>
+                          ) : null}
+                        </span>
                         <span className="block truncate text-[12.5px] text-[#556259]">
                           {itemSummary}
                           {phone ? ` · ${formatPhoneDisplay(phone)}` : ` · ${formatDateKey(order.date_key)}`}
                         </span>
+                        {order.source === "shop_link" ? (
+                          <span className="block text-[12px] font-bold text-[#11674A]">From your link{order.link_code ? ` · ${order.link_code}` : ""}</span>
+                        ) : null}
                         {needsRestock ? (
                           <span className="block text-[12px] font-bold text-[#B93A3A]">Needs stock first</span>
                         ) : null}

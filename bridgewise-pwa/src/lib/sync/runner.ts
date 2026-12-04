@@ -124,6 +124,8 @@ export function syncNow(manual = false): Promise<void> {
     },
   })
     .then(() => {
+      // New buyer orders from the shop link are collected after every sync.
+      void import("@/lib/shop/import").then((m) => m.importBuyerOrders()).catch(() => {});
       if (initial) lsCursors.remove(initialKey(userId));
       const now = Date.now();
       lsCursors.set(lastKey(userId), String(now));

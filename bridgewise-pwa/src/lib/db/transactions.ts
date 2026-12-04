@@ -522,6 +522,67 @@ export async function createPendingOrder(
   });
 }
 
+export type LinkOrderInput = {
+  /** The server's id for the buyer order. Importing the same one twice does nothing. */
+  link_id: string;
+  code: string;
+  buyer_name: string;
+  buyer_phone: string;
+  note: string;
+  lines: Array<{ product_id: string; name: string; type: string | null; quantity: number; unit_price: number | null }>;
+  date_key?: string;
+};
+
+/**
+ * An order a buyer sent through the shop link. It is only ever a pending
+ * inquiry: no stock or money changes until the vendor confirms the sale. One
+ * Dexie transaction, and safe to repeat (the server id is stored on the order),
+ * so a failed acknowledgement can never make a duplicate.
+ */
+export async function createLinkOrder(input: LinkOrderInput): Promise<{ created: boolean; order_id: string }> {
+  const dateKey = input.date_key ?? todayDateKey();
+  return db.transaction("rw", [db.orders, db.customers, db.inventory], async () => {
+    const existing = await db.orders.filter((o) => o.link_id === input.link_id).first();
+    if (existing) return { created: false, order_id: existing.order_id };
+
+    const lines = await buildLines(
+      input.lines.map((l) => ({
+        product_id: l.product_id,
+        product_name: l.type ? `${l.name} (${l.type})` : l.name,
+        quantity: l.quantity,
+        // A price the shop did not have stays unset, unless the product has one now.
+        ...(l.unit_price !== null ? { unit_price: l.unit_price } : {}),
+      })),
+    );
+    const seq = await nextOrderSeq(dateKey);
+    const { customer_name, delivery_address } = resolveOrderIdentity(seq, input.buyer_name, input.note);
+    const customer = await upsertCustomer({ name: customer_name, address: delivery_address, phone: input.buyer_phone });
+    const order: Order = {
+      order_id: nextOrderId(customer_name, dateKey, seq),
+      customer_name,
+      ...(customer ? { customer_id: customer.customer_id } : {}),
+      ...(input.buyer_phone.trim() ? { customer_phone: input.buyer_phone.trim() } : {}),
+      items: lines,
+      delivery_address,
+      status: "PENDING_INQUIRY",
+      ledger_committed: false,
+      capture_method: "manual",
+      date_key: dateKey,
+      seq,
+      // The 72-hour wait starts when the vendor's phone receives it.
+      created_at: Date.now(),
+      intent_classification: "HIGH_PURCHASE_INTENT",
+      source: "shop_link",
+      link_id: input.link_id,
+      link_code: input.code,
+      link_new: true,
+      ...(input.note.trim() ? { buyer_note: input.note.trim() } : {}),
+    };
+    await db.orders.add(order);
+    return { created: true, order_id: order.order_id };
+  });
+}
+
 /**
  * Clipboard / share-target capture. Writes a pending order and upserts the
  * customer directory when a real name is resolved. Empty items, raw_text,

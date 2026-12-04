@@ -87,6 +87,8 @@ export interface Sku {
   type_label?: string;
   /** Removed by the vendor but kept because past orders or ledger entries use it. */
   archived?: boolean;
+  /** The vendor chose not to list this on the shop link. Missing means listed. */
+  hide_on_link?: boolean;
 }
 
 export interface LedgerEntry {
@@ -153,6 +155,16 @@ export interface Order {
   customer_phone?: string;
   /** Total the vendor typed. When set it is the amount of the sale. Optional, not indexed. */
   total_amount?: number | null;
+  /** Where the order came from. Missing means the vendor entered it. Not indexed. */
+  source?: "shop_link";
+  /** The server's id for a buyer order. Makes the import safe to repeat. */
+  link_id?: string;
+  /** The short order code the buyer was shown, e.g. A7K2. */
+  link_code?: string;
+  /** True until the vendor opens the order. */
+  link_new?: boolean;
+  /** What the buyer typed in the note box. */
+  buyer_note?: string;
 }
 
 /** Later Supabase jobs can reuse `kind`; Phase 14 only enqueues `parse`. */

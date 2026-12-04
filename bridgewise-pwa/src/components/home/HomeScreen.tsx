@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Sparkles } from "lucide-react";
+import { ChevronRight, Share2, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { MiniBars } from "@/components/money/MiniBars";
 import { ReportScreen } from "@/components/report/ReportScreen";
@@ -30,6 +30,7 @@ type Need = { key: string; kind: "order" | "product"; id: string; title: string;
 /** The home dashboard: today only. */
 export function HomeScreen({
   onOpenProfile,
+  onOpenShopLink,
   onAsk,
   onGoMoney,
   onGoStock,
@@ -37,6 +38,7 @@ export function HomeScreen({
   onOpenProduct,
 }: {
   onOpenProfile: () => void;
+  onOpenShopLink: () => void;
   onAsk: () => void;
   onGoMoney: () => void;
   onGoStock: () => void;
@@ -123,6 +125,14 @@ export function HomeScreen({
               <p className="truncate text-[16px] font-extrabold leading-tight tracking-tight">{shop.name || "Your shop"}</p>
             )}
           </div>
+          <button
+            type="button"
+            onClick={onOpenShopLink}
+            aria-label="Share my shop link"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-white active:bg-white/25"
+          >
+            <Share2 className="size-5" aria-hidden />
+          </button>
           <button
             type="button"
             onClick={onAsk}

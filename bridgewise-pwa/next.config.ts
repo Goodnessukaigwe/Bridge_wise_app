@@ -15,6 +15,10 @@ const withPWA = withPWAInit({
         handler: "NetworkOnly",
         method: "POST",
       },
+      // The shop list and orders change often and are private to the link: never from a cache.
+      { urlPattern: /\/s\/[A-Za-z0-9_-]+/, handler: "NetworkOnly", method: "GET" },
+      { urlPattern: /\/api\/(?:store|push)(?:\/|$)/, handler: "NetworkOnly", method: "GET" },
+      { urlPattern: /\/api\/(?:store|push)(?:\/|$)/, handler: "NetworkOnly", method: "POST" },
       // Sign-in and sync must never be answered from a cache.
       { urlPattern: /\/api\/(?:auth|sync)\//, handler: "NetworkOnly", method: "GET" },
       { urlPattern: /\/api\/(?:auth|sync)\//, handler: "NetworkOnly", method: "POST" },
@@ -23,7 +27,8 @@ const withPWA = withPWAInit({
 });
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Loaded by Node at run time, not bundled: it is a CommonJS package.
+  serverExternalPackages: ["web-push"],
 };
 
 export default withPWA(nextConfig);

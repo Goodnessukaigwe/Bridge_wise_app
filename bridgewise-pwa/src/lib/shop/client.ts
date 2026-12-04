@@ -1,0 +1,123 @@
+import { authFetch, currentAccount } from "@/lib/auth/client";
+import { loadBusiness } from "@/lib/business";
+import { db } from "@/lib/db/dexie";
+import { buildPublishItems, fingerprint } from "@/lib/shop/publish";
+
+/** The vendor's phone side of the shop link: what is published, and talking to the server. */
+
+export type ShopLocal = {
+  enabled: boolean;
+  slug: string | null;
+  publishedAt: number | null;
+  publishedFp: string | null;
+  orderCount: number;
+  emailBackup: boolean;
+};
+
+const EMPTY: ShopLocal = { enabled: false, slug: null, publishedAt: null, publishedFp: null, orderCount: 0, emailBackup: false };
+const key = (u: string) => `onrecord_shop_${u}`;
+export const SHOP_EVENT = "onrecord-shop";
+
+export function loadShopLocal(): ShopLocal {
+  const a = currentAccount();
+  if (!a) return EMPTY;
+  try {
+    const raw = window.localStorage.getItem(key(a.userId));
+    return raw ? { ...EMPTY, ...(JSON.parse(raw) as Partial<ShopLocal>) } : EMPTY;
+  } catch {
+    return EMPTY;
+  }
+}
+
+export function saveShopLocal(patch: Partial<ShopLocal>): ShopLocal {
+  const a = currentAccount();
+  const next = { ...loadShopLocal(), ...patch };
+  if (!a) return next;
+  try {
+    window.localStorage.setItem(key(a.userId), JSON.stringify(next));
+  } catch {
+    /* private mode: the screen still works for this visit */
+  }
+  window.dispatchEvent(new Event(SHOP_EVENT));
+  return next;
+}
+
+export function shopUrl(slug: string): string {
+  return `${window.location.origin}/s/${slug}`;
+}
+
+/** The list and settings as they are on this phone right now, with their fingerprint. */
+export async function currentShopData() {
+  const skus = await db.inventory.toArray();
+  const items = buildPublishItems(skus);
+  const b = loadBusiness();
+  const business_name = b?.name.trim() ?? "";
+  const whatsapp_number = b?.phone.trim() ?? "";
+  return { items, business_name, whatsapp_number, fp: fingerprint(items, `${business_name}|${whatsapp_number}`) };
+}
+
+export type PublishOutcome = { ok: true } | { ok: false; code: "whatsapp_needed" | "offline" | "auth" | "failed" };
+
+/** Sends the shop list. `enabled` changes the switch; leave it out to just refresh the list. */
+export async function publishShop(enabled?: boolean, extra: { email_backup?: boolean } = {}): Promise<PublishOutcome> {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return { ok: false, code: "offline" };
+  const data = await currentShopData();
+  try {
+    const res = await authFetch("/api/store/publish", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...(enabled !== undefined ? { enabled } : {}),
+        ...extra,
+        business_name: data.business_name,
+        whatsapp_number: data.whatsapp_number,
+        items: data.items,
+      }),
+    });
+    if (res.status === 401) return { ok: false, code: "auth" };
+    if (res.status === 422) return { ok: false, code: "whatsapp_needed" };
+    if (!res.ok) return { ok: false, code: "failed" };
+    const j = (await res.json()) as { slug: string; enabled: boolean };
+    saveShopLocal({
+      enabled: j.enabled,
+      slug: j.slug,
+      publishedAt: Date.now(),
+      publishedFp: data.fp,
+      ...(extra.email_backup !== undefined ? { emailBackup: extra.email_backup } : {}),
+    });
+    return { ok: true };
+  } catch {
+    return { ok: false, code: "offline" };
+  }
+}
+
+export async function fetchShopStatus(): Promise<ShopLocal | null> {
+  try {
+    const res = await authFetch("/api/store/me", { cache: "no-store" });
+    if (!res.ok) return null;
+    const j = (await res.json()) as { exists: boolean; enabled?: boolean; slug?: string; order_count?: number; email_backup?: boolean; updated_at?: string };
+    if (!j.exists) return saveShopLocal({ ...EMPTY });
+    const cur = loadShopLocal();
+    return saveShopLocal({
+      enabled: !!j.enabled,
+      slug: j.slug ?? null,
+      orderCount: j.order_count ?? 0,
+      emailBackup: !!j.email_backup,
+      publishedAt: j.updated_at ? Date.parse(j.updated_at) : cur.publishedAt,
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function rotateShopLink(): Promise<boolean> {
+  try {
+    const res = await authFetch("/api/store/rotate", { method: "POST" });
+    if (!res.ok) return false;
+    const j = (await res.json()) as { slug: string };
+    saveShopLocal({ slug: j.slug });
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -465,3 +465,18 @@ export async function removeProduct(key: string): Promise<RemoveResult> {
 export async function removeType(id: string): Promise<RemoveResult> {
   return removeSkus([id]);
 }
+
+/** Show or hide products on the shop link. Takes every record of each product (all its types). */
+export async function setHiddenOnLink(keys: string[], hidden: boolean): Promise<void> {
+  await db.transaction("rw", db.inventory, async () => {
+    const wanted = new Set(keys);
+    const rows = await db.inventory.filter((s) => isActive(s) && wanted.has(groupKey(s))).toArray();
+    for (const r of rows) {
+      if (!!r.hide_on_link === hidden) continue;
+      const next = { ...r };
+      if (hidden) next.hide_on_link = true;
+      else delete next.hide_on_link;
+      await db.inventory.put(next);
+    }
+  });
+}

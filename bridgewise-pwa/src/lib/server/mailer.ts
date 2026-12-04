@@ -9,7 +9,7 @@ import type { ServerStore } from "@/lib/server/store";
 export const GLOBAL_DAILY_LIMIT = 450;
 export const PER_ADDRESS_HOURLY_LIMIT = 5;
 
-export type MailKind = "verify" | "reset" | "already_registered" | "report";
+export type MailKind = "verify" | "reset" | "already_registered" | "report" | "shop_orders";
 export type Mail = { to: string; kind: MailKind; code?: string; body?: string };
 export type SendResult = { ok: true } | { ok: false; reason: "limit" | "failed" };
 
@@ -62,6 +62,14 @@ function wrap(lines: string[], code?: string): string {
 }
 
 export function composeMail(m: Mail): { subject: string; text: string; html: string } {
+  if (m.kind === "shop_orders") {
+    const body = (m.body ?? "").slice(0, 400);
+    return {
+      subject: "New orders from your OnRecord shop link",
+      text: `${body}\n\nYou can turn this email off in OnRecord, under Shop link.`,
+      html: wrap([body, "You can turn this email off in OnRecord, under Shop link."]),
+    };
+  }
   if (m.kind === "report") {
     const body = (m.body ?? "").slice(0, 6000);
     const lines = body.split("\n").filter((l) => l.trim() !== "");

@@ -1,9 +1,10 @@
 "use client";
 
-import { CloudCheck, CloudOff, LogOut, RefreshCw, Trash2, X } from "lucide-react";
+import { CloudCheck, CloudOff, Link2, LogOut, RefreshCw, Trash2, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthGate";
 import { ErrorNote, PasswordField } from "@/components/auth/ui";
+import { NotificationsSetting } from "@/components/shell/NotificationsSetting";
 import { usePendingChanges, useSyncStatus } from "@/components/shell/TopBar";
 import { deleteAccount, logOut } from "@/lib/auth/client";
 import { removeDataFromPhone, syncNow } from "@/lib/sync/runner";
@@ -21,7 +22,7 @@ function ago(ms: number | null): string {
 
 type Step = "main" | "signout" | "delete";
 
-export function AccountSheet({ onClose }: { onClose: () => void }) {
+export function AccountSheet({ onClose, onOpenShopLink }: { onClose: () => void; onOpenShopLink?: () => void }) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
   const auth = useAuth();
@@ -112,6 +113,24 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
                 <p className="truncate text-[16px] font-bold text-[#0F1A14]">{account.email}</p>
                 {account.businessName ? <p className="mt-1 truncate text-[15px] text-[#2F3D35]">{account.businessName}</p> : null}
               </div>
+
+              {onOpenShopLink ? (
+                <button
+                  type="button"
+                  onClick={onOpenShopLink}
+                  className="card flex min-h-14 w-full items-center gap-3 px-4 text-left text-[15px] font-extrabold text-[#0F1A14] active:bg-[#EEF3F0]"
+                >
+                  <span className="flex size-9 items-center justify-center rounded-xl bg-[#E4F1EA] text-[#0B4D35]">
+                    <Link2 className="size-5" aria-hidden />
+                  </span>
+                  <span className="flex-1">
+                    Shop link
+                    <span className="block text-[12.5px] font-medium text-[#556259]">Let buyers send orders from a link</span>
+                  </span>
+                </button>
+              ) : null}
+
+              <NotificationsSetting />
 
               <div className="card flex items-start gap-3 px-4 py-3">
                 {sync.phase === "error" || sync.phase === "offline" ? (

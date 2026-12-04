@@ -14,6 +14,10 @@ import { QuickCaptureModal } from "@/components/capture/QuickCaptureModal";
 import { MoneyScreen } from "@/components/money/MoneyScreen";
 import { DraggableFab } from "@/components/capture/DraggableFab";
 import { ProfileSheet } from "@/components/shell/ProfileSheet";
+import { ShopLinkScreen } from "@/components/shop/ShopLinkScreen";
+import { useShopPublisher } from "@/lib/shop/usePublisher";
+import { LINK_ORDERS_EVENT } from "@/lib/shop/import";
+import { useOrders } from "@/lib/db/hooks";
 import { StockRoom } from "@/components/inventory/StockRoom";
 import { OrderStream, type NewOrderPrefill } from "@/components/orders/OrderStream";
 import { BottomNav, type WorkspaceTab } from "@/components/shell/BottomNav";
@@ -43,6 +47,35 @@ function Home() {
   const [businessOpen, setBusinessOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
+  useShopPublisher();
+  const allOrders = useOrders();
+  const ordersNew = (allOrders ?? []).filter((o) => o.link_new && o.status === "PENDING_INQUIRY").length;
+  const [linkToast, setLinkToast] = useState<number | null>(null);
+
+  // 'You have 2 new orders from your link'
+  useEffect(() => {
+    let t = 0;
+    const on = (e: Event) => {
+      setLinkToast((e as CustomEvent<{ count: number }>).detail?.count ?? 1);
+      window.clearTimeout(t);
+      t = window.setTimeout(() => setLinkToast(null), 8000);
+    };
+    window.addEventListener(LINK_ORDERS_EVENT, on);
+    return () => {
+      window.removeEventListener(LINK_ORDERS_EVENT, on);
+      window.clearTimeout(t);
+    };
+  }, []);
+
+  // Tapping a push notification opens the app at /?open=orders.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("open") === "orders") {
+      setTab("order");
+      window.history.replaceState(null, "", "/");
+    }
+  }, []);
   const [openProduct, setOpenProduct] = useState<{ key: string; token: number } | null>(null);
   const [pageId, setPageId] = useState<string | null>(null);
   const [pageOpen, setPageOpen] = useState(false);
@@ -105,6 +138,7 @@ function Home() {
           {tab === "home" && (
             <HomeScreen
               onOpenProfile={() => setProfileOpen(true)}
+              onOpenShopLink={() => setShopOpen(true)}
               onAsk={() => setAssistantOpen(true)}
               onGoMoney={() => setTab("statement")}
               onGoStock={() => setTab("stock")}
@@ -132,7 +166,20 @@ function Home() {
         </div>
       </main>
       {tab !== "statement" ? <DraggableFab onClick={startNewOrder} /> : null}
-      <BottomNav tab={tab} onTabChange={setTab} />
+      {linkToast !== null ? (
+        <button
+          type="button"
+          onClick={() => {
+            setTab("order");
+            setLinkToast(null);
+          }}
+          role="status"
+          className="anim-toast absolute inset-x-4 top-3 z-[65] flex min-h-12 items-center justify-center rounded-2xl bg-[#0B4D35] px-4 text-center text-[14.5px] font-extrabold text-white shadow-lg"
+        >
+          You have {linkToast} new order{linkToast === 1 ? "" : "s"} from your link
+        </button>
+      ) : null}
+      <BottomNav tab={tab} onTabChange={setTab} ordersNew={ordersNew} />
       {customersOpen ? (
         <CustomersScreen
           onClose={() => setCustomersOpen(false)}
@@ -156,7 +203,16 @@ function Home() {
       {businessOpen ? (
         <BusinessSheet onClose={() => setBusinessOpen(false)} />
       ) : null}
-      {accountOpen ? <AccountSheet onClose={() => setAccountOpen(false)} /> : null}
+      {accountOpen ? (
+        <AccountSheet
+          onClose={() => setAccountOpen(false)}
+          onOpenShopLink={() => {
+            setAccountOpen(false);
+            setShopOpen(true);
+          }}
+        />
+      ) : null}
+      {shopOpen ? <ShopLinkScreen onClose={() => setShopOpen(false)} /> : null}
       {profileOpen ? (
         <ProfileSheet
           onClose={() => setProfileOpen(false)}

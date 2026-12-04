@@ -114,3 +114,69 @@ count cannot be rebuilt from the ledger alone.)
   processing agreement with the processors (Supabase, Google Gemini, Gmail),
   where the database is hosted, and a contact for data requests still need a
   proper review under the Nigeria Data Protection Regulation.
+
+## Shop link (buyers order from a link)
+
+A vendor shares one private link (`/s/<long random string>`). A buyer opens it in
+any phone browser, picks items and sends an order. It reaches the vendor as a
+'Not paid yet' order, the buyer is handed over to WhatsApp, and the vendor is
+notified. Stock and money change only when the vendor confirms the sale, exactly
+as before.
+
+### What you need to do
+
+1. **Run the second SQL file.** In Supabase **SQL Editor**, paste the whole of
+   `supabase/migrations/20261204100000_shop_link.sql` and click **Run**. It is
+   safe to run again, and it needs the first file to have been run already. It
+   adds `storefronts`, `buyer_orders` and `push_subscriptions`, with Row Level
+   Security on and no policies, so only the server routes can use them.
+2. **Make the push keys (only if you want notifications).** On your computer run:
+   `npx web-push generate-vapid-keys`
+   Then add these to `.env.local` and to Vercel (Production and Preview), and
+   redeploy:
+
+   | Name | Value |
+   | --- | --- |
+   | `VAPID_PUBLIC_KEY` | the **public** key from the command |
+   | `VAPID_PRIVATE_KEY` | the **private** key (secret, server only) |
+   | `VAPID_SUBJECT` | `mailto:` plus an address you read, for example `mailto:you@gmail.com` |
+
+   Without these, the shop link, the WhatsApp hand-over and the in-app badge all
+   still work. Only push notifications are off, and the setting says so.
+3. Nothing else is needed. The link uses the domain the app is opened on.
+
+### How it works
+
+- The phone publishes only the public part of each product (name, price, 'sold
+  out', types) to `/api/store/publish` whenever the link is on and something
+  changed. Cost, stock counts and profit are never sent.
+- `GET /api/store/<slug>` and `POST /api/store/<slug>/order` are public and rate
+  limited (5 orders per 10 minutes per IP address per link, 100 a day per link;
+  the numbers are in `src/lib/shop/config.ts`). An unknown, paused or replaced
+  link all answer 'This link is not available'. The server works out every price
+  and total from the published list; anything the buyer sends is ignored.
+- Buyer names, phones and notes are never logged. Only a hash of the IP address
+  is stored. Received orders are deleted from the server after 30 days.
+- The vendor's app collects new orders from `/api/store/inbox` after every sync
+  and creates them itself on the phone, then calls `/api/store/inbox/ack`. The
+  server never writes into the phone's data. Collecting the same order twice
+  does nothing, so a lost acknowledgement cannot make a duplicate.
+- Push: a notification says only 'New order from <name>'. It never includes the
+  buyer's phone or note, because it can show on a locked screen. Subscriptions
+  that the push service reports as gone (404 or 410) are removed. A failed push
+  or email never stops an order from being saved.
+- The optional email backup sends one email for a batch of orders, at most one
+  every 10 minutes per vendor. Orders that arrive inside that window are covered
+  by the in-app badge and by push.
+- On iPhone, push only works once OnRecord has been added to the Home Screen. The
+  Account sheet shows the steps.
+
+### Still open
+
+- **NDPR review.** The buyer page tells buyers 'Your name and phone are shared
+  with <business> to process your order'. A proper privacy review under the
+  Nigeria Data Protection Regulation is still to be done before wide launch.
+- If one vendor uses two phones at the same moment, both may collect the same
+  new order before either has synced. After sync the app skips an order it already
+  has, but a very tight race can still make one duplicate pending order, which
+  the vendor can cancel.
