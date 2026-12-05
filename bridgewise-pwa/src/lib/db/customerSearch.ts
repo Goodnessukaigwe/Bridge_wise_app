@@ -23,16 +23,19 @@ export async function searchCustomers(
   ]);
   const index = buildCustomerIndex(customers);
   const stats = new Map<string, { orders: number; lastDate: string | null }>();
+  // Product names on any line of any of a customer's orders, so searching 'zobo' finds who bought it.
+  const bought = new Map<string, string>();
   for (const o of orders) {
     const c = index.forOrder(o);
     if (!c) continue;
+    bought.set(c.customer_id, `${bought.get(c.customer_id) ?? ""}|${o.items.map((l) => l.product_name).join("|")}`.toLowerCase());
     const s = stats.get(c.customer_id) ?? { orders: 0, lastDate: null };
     s.orders += 1;
     if (!s.lastDate || o.date_key > s.lastDate) s.lastDate = o.date_key;
     stats.set(c.customer_id, s);
   }
   return customers
-    .filter((c) => matchesQuery(c, query))
+    .filter((c) => matchesQuery(c, query) || (query.trim().length >= 2 && (bought.get(c.customer_id) ?? "").includes(query.trim().toLowerCase())))
     .map((customer) => ({
       customer,
       orders: stats.get(customer.customer_id)?.orders ?? 0,

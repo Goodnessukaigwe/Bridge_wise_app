@@ -2,7 +2,7 @@ import type { BridgeWiseDB, BusinessProfile } from "@/lib/db/dexie";
 import { nextOrderId, nextTxnId } from "@/lib/db/dexie";
 import { recalculateDailyPocketStatement } from "@/lib/db/transactions";
 import { deviceId } from "@/lib/device";
-import { incomingWins, type MergeSide } from "@/lib/sync/merge";
+import { incomingWins, unionPendingLines, type MergeSide } from "@/lib/sync/merge";
 import {
   LOCAL_TABLE,
   originOf,
@@ -176,6 +176,8 @@ export async function applyRows(
   const out: ApplyOut = { dates: new Set(), collided: [], changed: 0 };
   const t = table(db, s);
   const pk = PRIMARY_KEY[s];
+  // Pending orders whose lines were also changed here: saved again after, so the merged copy is sent on.
+  const remerge: Rec[] = [];
 
   await db.transaction("rw", [t, db.sync_outbox, db.stock_checks], async (tx) => {
     markRemote(tx);
@@ -208,6 +210,11 @@ export async function applyRows(
         await t.delete(row.id);
       } else {
         const data = { ...row.data!, [pk]: row.id, _sync: { ...(row.data!._sync as SyncMeta), v: row.version } };
+        // This phone also changed the pending order's lines: keep any line the cloud copy has never seen.
+        if (s === "orders" && pending && local && !opts.serverWon) {
+          const merged = unionPendingLines(data as Rec, local as Rec);
+          if (merged) remerge.push(merged as Rec);
+        }
         await t.put(data);
         if (s === "ledger_entries" && typeof data.date_key === "string") out.dates.add(data.date_key);
         if (s === "business") out.business = data as unknown as BusinessProfile;
@@ -216,6 +223,8 @@ export async function applyRows(
       out.changed++;
     }
   });
+  // A normal write (not a cloud one), so the merged order is queued and sent on.
+  for (const m of remerge) await (t as unknown as { put(r: Rec): Promise<unknown> }).put(m);
   return out;
 }
 

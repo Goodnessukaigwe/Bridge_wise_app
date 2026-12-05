@@ -13,9 +13,9 @@ export const OPEN_PAY_EVENT = "onrecord-open-pay";
  * 'Send payment details' for an order that is not paid yet. WhatsApp to the
  * customer if their number is saved, otherwise the share sheet; or copy the message.
  */
-export function SendPaymentDetails({ customer, phone, total }: { customer: string | null; phone: string | null | undefined; total: number | null }) {
+export function SendPaymentDetails({ customer, phone, total, lines }: { customer: string | null; phone: string | null | undefined; total: number | null; lines?: Array<{ product_name: string; quantity: number }> }) {
   const [note, setNote] = useState<string | null>(null);
-  const message = () => paymentDetailsMessage({ customer, total, settings: loadBusiness()?.pay, shopName: loadBusiness()?.name });
+  const message = () => paymentDetailsMessage({ customer, total, settings: loadBusiness()?.pay, shopName: loadBusiness()?.name, lines });
 
   function noDetails() {
     setNote("Save your bank details first, then try again.");

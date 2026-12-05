@@ -23,6 +23,15 @@ export function formatMoney(amount: number, symbol = true): string {
   return `${symbol ? "₦" : "NGN "}${nairaFmt.format(amount)}`;
 }
 
+/** The share text for a receipt, listing the items (the first few, then '+N more'). */
+export function receiptShareText(customerName: string, items: Array<{ product_name: string; quantity: number }>, total: number | null): string {
+  const base = friendlyMessage(customerName);
+  if (items.length === 0) return base;
+  const list = items.slice(0, 6).map((l) => `${l.product_name?.trim() || "Item"} x${Math.max(1, l.quantity)}`).join(", ");
+  const rest = items.length - 6;
+  return `${base} ${list}${rest > 0 ? ` +${rest} more` : ""}.${total !== null ? ` Total ${formatMoney(total)}.` : ""}`;
+}
+
 export function friendlyMessage(customerName: string): string {
   const first = customerName.trim().split(/\s+/)[0];
   return first && !/^walk-?in/i.test(first)

@@ -135,7 +135,7 @@ function orderForModel(o: Order) {
     order_ref: o.order_id,
     customer: o.customer_name,
     status: STATUS_WORDS[o.status] ?? o.status,
-    items: o.items.map((l) => ({ product: l.product_name, quantity: l.quantity, price: l.unit_selling_price })),
+    items: o.items.map((l) => ({ product: l.product_name, quantity: l.quantity, price: l.unit_selling_price, ...(l.unmatched ? { not_matched: true } : {}), ...((l.returned_qty ?? 0) > 0 ? { returned: l.returned_qty } : {}) })),
     total: orderAmount(o),
     ...(orderAmount(o) === null ? { note_amount: "No amount yet. Ask the vendor for the amount before marking it sold." } : {}),
     date: o.date_key,
@@ -990,8 +990,8 @@ export class ToolExecutor {
         }
         case "process_return": {
           const r = await processReturn(plan.order_id);
-          if (r.ok && r.outcome === "refunded") return done("Return recorded.");
-          if (r.ok) {
+          if (r.ok && (r.outcome === "refunded" || r.outcome === "part_returned")) return done("Return recorded.");
+          if (r.ok && r.outcome === "noop") {
             return r.reason === "already_refunded"
               ? done("That sale was already returned, so nothing changed.")
               : fail("Only sold orders can be returned.");

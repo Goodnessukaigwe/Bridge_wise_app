@@ -1,4 +1,5 @@
-import { matchParsedItemsToSkus } from "@/lib/ai/skuMatch";
+import { keptQty, lineKey, newLineId, returnableQty, sameProduct } from "@/lib/orders/lines";
+import { matchParsedLines } from "@/lib/ai/skuMatch";
 import type {
   CaptureMethod,
   IntentClassification,
@@ -24,6 +25,7 @@ import {
   isCounted,
   isMenu,
   isMoney,
+  lineValue,
   orderAmount,
   orderCost,
   safeQty,
@@ -43,8 +45,12 @@ import {
  * No product id means the line is recorded by name and price only.
  */
 export type OrderLineInput = {
+  /** Keeps a line's identity when an order is edited, so two phones' edits can be merged. */
+  line_id?: string;
   product_id?: string;
   product_name?: string;
+  /** The line came from reading a chat and no product matched it. Cleared when a product is picked. */
+  unmatched?: boolean;
   quantity?: number | null;
   /** Price typed on the order. `undefined` uses the product's price; `null` is "not set". */
   unit_price?: number | null;
@@ -105,6 +111,8 @@ export type CancelOrderResult =
 
 export type ReturnOrderResult =
   | { ok: true; outcome: "refunded"; order_id: string }
+  /** Some lines or units went back; the order is still a sold order. */
+  | { ok: true; outcome: "part_returned"; order_id: string }
   | {
       ok: true;
       outcome: "noop";
@@ -113,7 +121,7 @@ export type ReturnOrderResult =
   | {
       ok: false;
       outcome: "aborted";
-      reason: "missing_sku";
+      reason: "missing_sku" | "bad_quantity";
       sku_id?: string;
     };
 
@@ -198,7 +206,7 @@ function confirmedQtyForSku(
     if (!dateKeys.has(order.date_key)) continue;
     if (!order.ledger_committed || order.status !== "CONFIRMED_SALE") continue;
     for (const line of order.items) {
-      if (line.product_id === sku_id) qty += line.quantity;
+      if (line.product_id === sku_id) qty += keptQty(line);
     }
   }
   return qty;
@@ -419,7 +427,10 @@ export async function commitRestock(
   ));
 }
 
-/** Order lines from vendor input. A line with no usable product keeps its name and price only. */
+/**
+ * Order lines from vendor input. A line with no usable product keeps its name and price only.
+ * The same product (and type) at the same price twice becomes one line with the quantities added.
+ */
 async function buildLines(items: OrderLineInput[]): Promise<OrderLine[]> {
   const lines: OrderLine[] = [];
   for (const item of items) {
@@ -431,11 +442,14 @@ async function buildLines(items: OrderLineInput[]): Promise<OrderLine[]> {
       throw new Error("Price: use numbers only, 0 or more.");
     }
     const sku = item.product_id ? await db.inventory.get(item.product_id) : undefined;
+    let line: OrderLine;
     if (sku) {
-      lines.push({
+      line = {
+        line_id: item.line_id ?? newLineId(),
         // A removed product is still named, but no longer linked to stock.
         product_id: isActive(sku) ? sku.sku_id : "",
         product_name: sku.display_name,
+        ...(sku.type_label?.trim() ? { type_label: sku.type_label.trim() } : {}),
         quantity,
         unit_cost_price: isMoney(sku.unit_cost_price) ? sku.unit_cost_price : null,
         unit_selling_price:
@@ -444,16 +458,21 @@ async function buildLines(items: OrderLineInput[]): Promise<OrderLine[]> {
             : isMoney(sku.unit_selling_price)
               ? sku.unit_selling_price
               : null,
-      });
+      };
     } else {
-      lines.push({
+      line = {
+        line_id: item.line_id ?? newLineId(),
         product_id: "",
         product_name: (item.product_name ?? "").trim() || "Item",
         quantity,
         unit_cost_price: null,
         unit_selling_price: item.unit_price ?? null,
-      });
+        ...(item.unmatched ? { unmatched: true } : {}),
+      };
     }
+    const same = lines.find((l) => sameProduct(l, line) && l.unit_selling_price === line.unit_selling_price && !!l.unmatched === !!line.unmatched);
+    if (same) same.quantity += line.quantity;
+    else lines.push(line);
   }
   return lines;
 }
@@ -654,12 +673,11 @@ export async function applyParseToPendingOrder(
       if (order.status !== "PENDING_INQUIRY") return;
 
       const skus = (await db.inventory.toArray()).filter(isActive);
-      const matched = matchParsedItemsToSkus(parsed.items, skus);
-      if (matched.length === 0) return;
+      // Every line the chat asked for is kept: unmatched ones stay visible as 'Not matched'.
+      const wanted = matchParsedLines(parsed.items, skus);
+      if (wanted.length === 0) return;
 
-      const lines = await buildLines(
-        matched.map((m) => ({ product_id: m.product_id, quantity: m.quantity })),
-      );
+      const lines = await buildLines(wanted);
 
       const { customer_name, delivery_address } = resolveOrderIdentity(
         order.seq,
@@ -857,13 +875,19 @@ export async function cancelOrArchiveOrder(
 }
 
 /**
- * Give back exactly what the sale took, write a RETURN ledger row that reverses
- * the sale's own amounts, recalc the statement. Skip if already REFUNDED.
+ * Give back what a sale took and reverse its money. With no `lines` the whole
+ * sale is returned (everything not already given back). With `lines` only
+ * those lines and quantities go back: a part return. Stock goes back only for
+ * lines that took stock, and each return writes its own RETURN ledger row, so
+ * the ledger stays append-only. The order stays a sold order (CONFIRMED_SALE)
+ * with each line's `returned_qty`, until everything has been given back, and
+ * then it becomes REFUNDED. Nothing is returned twice: a line can only go back
+ * as many times as it was sold.
  */
 export async function processReturn(
   orderId: string,
-  /** The day the money goes back. Defaults to today. */
-  opts: { date_key?: string } = {},
+  /** The day the money goes back (today by default), and which lines to return. Leave `lines` out for all. */
+  opts: { date_key?: string; lines?: Array<{ index: number; quantity: number }> } = {},
 ): Promise<ReturnOrderResult> {
   const returnDay = opts.date_key ?? todayDateKey();
   return db.transaction(
@@ -881,23 +905,71 @@ export async function processReturn(
         return { ok: true, outcome: "noop", reason: "not_committed" };
       }
 
-      // Reverse what the sale itself booked (it may have used a typed total).
-      const sale = (
-        await db.ledger_entries.where("ref_order_id").equals(order.order_id).toArray()
-      ).find((e) => e.entry_type === "SALE");
-      const gross = sale?.gross_amount ?? orderAmount(order) ?? 0;
-      const capital = sale?.capital_portion ?? orderCost(order);
+      // What goes back: every line's remaining units, or just the chosen lines and quantities.
+      const take = new Map<number, number>();
+      if (opts.lines) {
+        for (const l of opts.lines) {
+          const line = order.items[l.index];
+          if (!line || !Number.isInteger(l.quantity) || l.quantity < 1 || l.quantity > returnableQty(line)) {
+            return { ok: false, outcome: "aborted", reason: "bad_quantity" };
+          }
+          take.set(l.index, (take.get(l.index) ?? 0) + l.quantity);
+        }
+        for (const [i, q] of take) {
+          if (q > returnableQty(order.items[i])) return { ok: false, outcome: "aborted", reason: "bad_quantity" };
+        }
+      } else {
+        order.items.forEach((line, i) => {
+          const q = returnableQty(line);
+          if (q > 0) take.set(i, q);
+        });
+      }
+      // An order with only a typed total (no lines) is returned whole; there is nothing to pick.
+      if (take.size === 0 && (order.items.length > 0 || opts.lines)) {
+        return { ok: true, outcome: "noop", reason: "already_refunded" };
+      }
+      const completes = order.items.every((line, i) => returnableQty(line) - (take.get(i) ?? 0) === 0);
+
+      // Reverse what the sale itself booked (it may have used a typed total), less anything already returned.
+      const entries = await db.ledger_entries.where("ref_order_id").equals(order.order_id).toArray();
+      const sale = entries.find((e) => e.entry_type === "SALE");
+      const saleGross = sale?.gross_amount ?? orderAmount(order) ?? 0;
+      const saleCapital = sale?.capital_portion ?? orderCost(order);
+      const earlier = entries.filter((e) => e.entry_type === "RETURN");
+      const gross0 = earlier.reduce((n, e) => n + e.gross_amount, 0);
+      const capital0 = earlier.reduce((n, e) => n + e.capital_portion, 0);
+
+      let gross: number;
+      let capital: number;
+      if (completes) {
+        gross = Math.max(0, saleGross - gross0);
+        capital = Math.max(0, saleCapital - capital0);
+      } else {
+        // The money for a share of the sale: each line's share of the total, by its value (or by quantity if no line has a price).
+        const values = order.items.map((l) => lineValue(l) ?? 0);
+        const all = values.reduce((n, v) => n + v, 0);
+        let share = 0;
+        let cost = 0;
+        for (const [i, q] of take) {
+          const line = order.items[i];
+          const whole = safeQty(line.quantity);
+          share += all > 0 ? (values[i] * q) / whole / all : q / order.items.reduce((n, l) => n + safeQty(l.quantity), 0);
+          cost += isMoney(line.unit_cost_price) ? line.unit_cost_price * q : 0;
+        }
+        gross = Math.round(saleGross * share * 100) / 100;
+        capital = Math.round(cost * 100) / 100;
+      }
 
       const restore = new Map<string, { sku: Sku & { stock_qty: number }; quantity: number }>();
-      for (const line of order.items) {
+      for (const [i, q] of take) {
+        const line = order.items[i];
         // Lines from before this field existed all took stock.
         if (line.stock_taken === false || !line.product_id) continue;
         const sku = await db.inventory.get(line.product_id);
         if (!sku || !isActive(sku) || !isCounted(sku)) continue;
-        const quantity = safeQty(line.quantity);
         const current = restore.get(sku.sku_id);
-        if (current) current.quantity += quantity;
-        else restore.set(sku.sku_id, { sku, quantity });
+        if (current) current.quantity += q;
+        else restore.set(sku.sku_id, { sku, quantity: q });
       }
 
       for (const { sku, quantity } of restore.values()) {
@@ -920,13 +992,19 @@ export async function processReturn(
         gross_amount: gross,
         capital_portion: capital,
         net_profit_portion: gross - capital,
+        ...(completes && earlier.length === 0 ? {} : { note: completes ? "Last part returned" : "Part return" }),
         created_at: Date.now(),
       });
 
-      await db.orders.update(order.order_id, { status: "REFUNDED" });
+      await db.orders.update(order.order_id, {
+        status: completes ? "REFUNDED" : "CONFIRMED_SALE",
+        items: order.items.map((l, i) => (take.has(i) ? { ...l, returned_qty: (l.returned_qty ?? 0) + (take.get(i) ?? 0) } : l)),
+      });
       await recalculateDailyPocketStatement(returnDay);
 
-      return { ok: true, outcome: "refunded", order_id: order.order_id };
+      return completes
+        ? { ok: true, outcome: "refunded", order_id: order.order_id }
+        : { ok: true, outcome: "part_returned", order_id: order.order_id };
     },
   );
 }
@@ -1141,6 +1219,12 @@ export async function updatePendingOrder(
           ? { payment_signal_detected: input.payment_signal_detected }
           : {}),
       };
+      // Remember which lines were taken off, so merging with another phone's copy cannot bring them back.
+      if (input.items) {
+        const keep = new Set(items.map(lineKey));
+        const gone = before.items.map(lineKey).filter((k) => !keep.has(k));
+        if (gone.length > 0) order.removed_line_ids = [...new Set([...(before.removed_line_ids ?? []), ...gone])].slice(-200);
+      }
       if (input.suggested_status === null) delete order.suggested_status;
       else if (input.suggested_status) {
         order.suggested_status = input.suggested_status;

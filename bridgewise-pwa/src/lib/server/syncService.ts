@@ -1,4 +1,4 @@
-import { incomingWins, type MergeSide } from "@/lib/sync/merge";
+import { incomingWins, unionPendingLines, type MergeSide } from "@/lib/sync/merge";
 import {
   ID_RE,
   isSyncStore,
@@ -68,14 +68,31 @@ export async function pushChanges(
       const data = deleted
         ? (cur?.data ?? { [PRIMARY_KEY[s]]: c.id, _sync: { v: c.version, origin: c.origin, dev: deviceId ?? "" } })
         : c.data;
+      const bothPending = s === "orders" && !!cur && !deleted && !cur.deleted_at && !!cur.data && !!data;
       if (!incomingWins(s, cur ? side(cur) : undefined, { data, version: c.version, deleted }, true)) {
+        // Two phones changed the same pending order: keep the winner and add any line it has never seen.
+        const merged = bothPending ? unionPendingLines(cur!.data as Record<string, unknown>, data as Record<string, unknown>) : null;
+        if (merged && cur) {
+          const version = Math.max(cur.version, c.version) + 1;
+          const row: SyncWrite = {
+            id: c.id,
+            data: { ...merged, _sync: { ...((cur.data?._sync as object) ?? {}), v: version } },
+            version,
+            device_id: deviceId,
+            deleted_at: null,
+          };
+          writes.set(c.id, row);
+          results.push({ store: s, id: c.id, status: "stale", row: { ...row, updated_at: new Date().toISOString() } as ServerRow });
+          continue;
+        }
         if (cur && existing.get(c.id)) results.push({ store: s, id: c.id, status: "stale", row: existing.get(c.id)! });
         else results.push({ store: s, id: c.id, status: "ok" });
         continue;
       }
+      const union = bothPending ? unionPendingLines(data as Record<string, unknown>, cur!.data as Record<string, unknown>) : null;
       writes.set(c.id, {
         id: c.id,
-        data,
+        data: union ?? data,
         version: c.version,
         device_id: deviceId,
         deleted_at: deleted ? new Date().toISOString() : null,

@@ -6,7 +6,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { BusinessForm } from "@/components/shell/BusinessSheet";
 import { loadBusiness, type Business } from "@/lib/business";
 import { db } from "@/lib/db/dexie";
-import { friendlyMessage } from "@/lib/receipt/helpers";
+import { receiptShareText } from "@/lib/receipt/helpers";
+import { orderAmount } from "@/lib/stock/model";
 import { formatPhoneDisplay, normalisePhone, openLink, whatsappUrl } from "@/lib/whatsapp";
 import type { Order } from "@/types/bridgewise";
 
@@ -47,7 +48,7 @@ export function ReceiptSheet({
   const [note, setNote] = useState<string | null>(null);
 
   const waPhone = normalisePhone(phone);
-  const message = friendlyMessage(order.customer_name);
+  const message = receiptShareText(order.customer_name, order.items, orderAmount(order));
   const first = order.customer_name.trim().split(/\s+/)[0];
 
   useEffect(() => {

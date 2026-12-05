@@ -104,6 +104,24 @@ export function matchParsedItemsToSkus(
   return matched;
 }
 
+export type ParsedLineInput = { product_id?: string; product_name?: string; quantity: number; unmatched?: boolean };
+
+/**
+ * Every line the chat asked for, none dropped. A line that matches a product
+ * is linked to it; one that does not keeps the spoken name and is marked
+ * 'unmatched', so the vendor can pick the right product with one tap.
+ */
+export function matchParsedLines(items: ParsedMatchItem[], skus: Sku[]): ParsedLineInput[] {
+  const out: ParsedLineInput[] = [];
+  for (const item of items) {
+    if (!Number.isInteger(item.quantity) || item.quantity < 1) continue;
+    const sku = matchParsedItemToSku(item, skus);
+    if (sku) out.push({ product_id: sku.sku_id, quantity: item.quantity });
+    else if (item.product_name.trim()) out.push({ product_name: item.product_name.trim(), quantity: item.quantity, unmatched: true });
+  }
+  return out;
+}
+
 function normalize(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }

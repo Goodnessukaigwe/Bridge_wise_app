@@ -1,5 +1,9 @@
 "use client";
 
+import { LinesEditor, type LinesEditorHandle } from "@/components/orders/LinesEditor";
+import { OrderItems } from "@/components/orders/OrderItems";
+import { ReturnSheet } from "@/components/orders/ReturnSheet";
+import { basketTotal, isPartlyReturned, itemCount, shortageText, stockShortages, summariseLines, type BasketLine } from "@/lib/orders/lines";
 import { focusOnce } from "@/lib/ui/focusOnce";
 import { Check, ClipboardPaste, Landmark, Search, Share2, X } from "lucide-react";
 import { EmptyState, InboxArt } from "@/components/ui/Illustrations";
@@ -12,17 +16,7 @@ import {
   type FormEvent,
 } from "react";
 import { isWalkInName } from "@/lib/ai/identity";
-import {
-  groupProducts,
-  isCounted,
-  isMenu,
-  lineLabel,
-  orderAmount,
-  parseOptionalNumber,
-  priceText,
-  safeQty,
-  type ProductGroup,
-} from "@/lib/stock/model";
+import { orderAmount, parseOptionalNumber } from "@/lib/stock/model";
 import { attachCustomerToWalkInOrder, saveCustomerPhone, setCustomerPhone } from "@/lib/db/customers";
 import { CustomerSearch } from "@/components/customers/CustomerSearch";
 import { formatPhoneDisplay, openLink, whatsappUrl } from "@/lib/whatsapp";
@@ -51,7 +45,6 @@ import type {
   CaptureMethod,
   Customer,
   Order,
-  OrderLine,
   Sku,
 } from "@/types/bridgewise";
 
@@ -63,10 +56,6 @@ const fieldClass = "field";
 
 function formatNaira(amount: number) {
   return `₦${amount.toLocaleString("en-NG")}`;
-}
-
-function formatLines(items: OrderLine[]): string {
-  return items.map((line) => lineLabel(line)).join(", ");
 }
 
 /** The sale's amount, or `null` while it is not known yet. */
@@ -126,22 +115,7 @@ function captureLabel(method: CaptureMethod): string {
 
 /** Only products with a stock count can run short. Others never block a sale. */
 function orderNeedsRestock(order: Order, skus: Sku[]): boolean {
-  if (order.items.length === 0) return false;
-  const byId = new Map(skus.map((sku) => [sku.sku_id, sku]));
-  const needed = new Map<string, number>();
-  for (const line of order.items) {
-    if (!line.product_id) continue;
-    needed.set(
-      line.product_id,
-      (needed.get(line.product_id) ?? 0) + safeQty(line.quantity),
-    );
-  }
-  for (const [skuId, quantity] of needed) {
-    const sku = byId.get(skuId);
-    if (!sku || !isCounted(sku)) continue;
-    if (sku.stock_qty <= 0 || sku.stock_qty < quantity) return true;
-  }
-  return false;
+  return stockShortages(order.items, skus).length > 0;
 }
 
 function formatReturnError(
@@ -272,32 +246,17 @@ function NewInquirySheet({
 }) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const editorRef = useRef<LinesEditorHandle>(null);
   const [name, setName] = useState(prefill?.name ?? "");
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState(prefill?.phone ?? "");
   const [phoneTouched, setPhoneTouched] = useState(!!prefill?.phone);
-  const [groupKey, setGroupKey] = useState("");
-  const [typeId, setTypeId] = useState("");
-  const [itemName, setItemName] = useState("");
-  const [qty, setQty] = useState("");
-  const [price, setPrice] = useState("");
+  const [lines, setLines] = useState<BasketLine[]>([]);
   const [total, setTotal] = useState("");
   const [hint, setHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(!!prefill?.phone);
-
-  const groups = useMemo(() => groupProducts(skus), [skus]);
-  const group: ProductGroup | undefined = groups.find((g) => g.key === groupKey);
-  const selected: Sku | undefined = group
-    ? group.hasTypes
-      ? group.items.find((s) => s.sku_id === typeId)
-      : group.items[0]
-    : undefined;
-  const parsedQty = parseOptionalNumber(qty, true);
-  const shortOnHand =
-    selected && isCounted(selected) && !parsedQty.blank && parsedQty.ok
-      ? selected.stock_qty < parsedQty.value
-      : false;
+  const running = basketTotal(lines);
 
   useEffect(() => {
     focusOnce(closeRef);
@@ -317,50 +276,34 @@ function NewInquirySheet({
     setPhone(known?.phone ?? "");
   }, [name, customers, phoneTouched]);
 
-  function pickProduct(key: string) {
-    setGroupKey(key);
-    setTypeId("");
-    setHint(null);
-  }
-
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     setHint(null);
 
-    const nothing =
-      !name.trim() &&
-      !phone.trim() &&
-      !address.trim() &&
-      !groupKey &&
-      !itemName.trim() &&
-      !price.trim() &&
-      !total.trim();
+    // Anything half-filled in the 'add item' boxes is added first, so nothing typed is lost.
+    const all = editorRef.current?.commitDraft() ?? lines;
+
+    const nothing = !name.trim() && !phone.trim() && !address.trim() && all.length === 0 && !total.trim();
     if (nothing) {
       setHint(HINT_EMPTY);
       return;
     }
 
-    // Format only: blank is always fine.
-    const q = parseOptionalNumber(qty, true);
-    const p = parseOptionalNumber(price);
     const t = parseOptionalNumber(total);
-    if ((!q.blank && (!q.ok || q.value < 1)) || (!p.blank && !p.ok) || (!t.blank && !t.ok)) {
-      setHint("Use numbers only for how many, price and total (no minus sign).");
+    if (!t.blank && !t.ok) {
+      setHint("Use numbers only for the total (no minus sign).");
       return;
     }
-    const quantity = q.blank ? 1 : q.ok ? q.value : 1;
-    const unitPrice = p.blank ? undefined : p.ok ? p.value : undefined;
 
-    const items: OrderLineInput[] = [];
-    if (selected) {
-      items.push({ product_id: selected.sku_id, quantity, ...(unitPrice !== undefined ? { unit_price: unitPrice } : {}) });
-    } else if (group) {
-      // A product with types, but no type picked: keep the name only.
-      items.push({ product_name: group.name, quantity, ...(unitPrice !== undefined ? { unit_price: unitPrice } : {}) });
-    } else if (itemName.trim() || unitPrice !== undefined) {
-      items.push({ product_name: itemName.trim(), quantity, ...(unitPrice !== undefined ? { unit_price: unitPrice } : {}) });
-    }
+    const items: OrderLineInput[] = all.map((l) => ({
+      line_id: l.line_id,
+      product_id: l.product_id,
+      product_name: l.product_name,
+      quantity: l.quantity,
+      unit_price: l.unit_price,
+      ...(l.unmatched ? { unmatched: true } : {}),
+    }));
 
     setBusy(true);
     try {
@@ -381,15 +324,6 @@ function NewInquirySheet({
     }
   }
 
-  const productLabel = (g: ProductGroup) =>
-    g.kind === "menu"
-      ? `${g.name} · Menu`
-      : g.hasTypes
-        ? `${g.name} · ${g.items.length} types`
-        : g.countedTypes > 0
-          ? `${g.name} · ${g.totalLeft} left`
-          : `${g.name} · Stock not counted`;
-
   return (
     <div className="fixed inset-0 z-50 flex justify-center">
       <div className="sheet-backdrop relative flex h-full w-full max-w-md items-end">
@@ -403,7 +337,7 @@ function NewInquirySheet({
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
-          className="sheet-panel relative max-h-[90%] w-full overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3"
+          className="sheet-panel relative max-h-[92%] w-full overflow-y-auto px-5 pt-3"
         >
           <div className="sheet-grab" />
           <div className="mb-2 flex items-center justify-between">
@@ -461,72 +395,9 @@ function NewInquirySheet({
                 placeholder="Chioma"
               />
             </label>
-            <label className="label">
-              Product
-              <select
-                value={groupKey}
-                onChange={(e) => pickProduct(e.target.value)}
-                className={`${fieldClass} mt-1`}
-              >
-                <option value="">Not picked yet</option>
-                {groups.map((g) => (
-                  <option key={g.key} value={g.key}>
-                    {productLabel(g)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {group?.hasTypes ? (
-              <div>
-                <p className="label">Type</p>
-                <div className="mt-1 flex flex-wrap gap-2" role="group" aria-label="Pick a type">
-                  {group.items.map((s) => {
-                    const on = s.sku_id === typeId;
-                    const left = isCounted(s) ? ` · ${s.stock_qty} left` : "";
-                    return (
-                      <button
-                        key={s.sku_id}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => setTypeId(on ? "" : s.sku_id)}
-                        className={`rounded-full border px-3.5 py-2 text-[14px] font-bold ${
-                          on
-                            ? "border-[#0B4D35] bg-[#0B4D35] text-white"
-                            : "border-[#D5DFD9] bg-white text-[#2F3D35]"
-                        }`}
-                      >
-                        {(s.type_label ?? s.display_name) + left}
-                      </button>
-                    );
-                  })}
-                </div>
-                {!typeId ? (
-                  <p className="hint mt-1">Pick a type so your stock count stays right.</p>
-                ) : null}
-              </div>
-            ) : null}
-            <div className="grid grid-cols-2 gap-3">
-              <label className="label">
-                How many?
-                <input
-                  inputMode="numeric"
-                  value={qty}
-                  onChange={(e) => setQty(e.target.value)}
-                  className={`${fieldClass} mt-1`}
-                  placeholder="1"
-                />
-              </label>
-              <label className="label">
-                Price each (₦)
-                <input
-                  inputMode="decimal"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                  className={`${fieldClass} mt-1`}
-                  placeholder={selected ? priceText(selected.unit_selling_price) : "Price not set"}
-                />
-              </label>
-            </div>
+
+            <LinesEditor ref={editorRef} skus={skus} lines={lines} onChange={setLines} idPrefix="new-order" showTotal={false} />
+
             <button
               type="button"
               onClick={() => setMore(!more)}
@@ -537,77 +408,62 @@ function NewInquirySheet({
             </button>
             {more ? (
               <div className="flex flex-col gap-3 rounded-2xl bg-[#F3F6F4] p-3">
-            <PhoneField
-              value={phone}
-              onChange={(v) => {
-                setPhone(v);
-                setPhoneTouched(true);
-              }}
-              onContactName={(n) => setName((cur) => (cur.trim() ? cur : n))}
-              onCustomerName={(n) => setName(n)}
-            />
-            <label className="label">
-              Delivery address
-              <input
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className={`${fieldClass} mt-1`}
-                autoComplete="street-address"
-                placeholder="Lekki Phase 1"
-              />
-            </label>
-            {!group ? (
-              <label className="label">
-                Or type the item
-                <input
-                  value={itemName}
-                  onChange={(e) => setItemName(e.target.value)}
-                  className={`${fieldClass} mt-1`}
-                  placeholder="Something not in your stock"
-                  autoComplete="off"
+                <PhoneField
+                  value={phone}
+                  onChange={(v) => {
+                    setPhone(v);
+                    setPhoneTouched(true);
+                  }}
+                  onContactName={(n) => setName((cur) => (cur.trim() ? cur : n))}
+                  onCustomerName={(n) => setName(n)}
                 />
-              </label>
-            ) : null}
-            <label className="label">
-              Total amount (₦)
-              <input
-                inputMode="decimal"
-                value={total}
-                onChange={(e) => setTotal(e.target.value)}
-                className={`${fieldClass} mt-1`}
-                placeholder="Leave blank to work it out"
-              />
-            </label>
+                <label className="label">
+                  Delivery address
+                  <input
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    className={`${fieldClass} mt-1`}
+                    autoComplete="street-address"
+                    placeholder="Lekki Phase 1"
+                  />
+                </label>
+                <label className="label">
+                  Total amount (₦)
+                  <input
+                    inputMode="decimal"
+                    value={total}
+                    onChange={(e) => setTotal(e.target.value)}
+                    className={`${fieldClass} mt-1`}
+                    placeholder="Leave blank to work it out"
+                  />
+                </label>
               </div>
-            ) : null}
-            {selected && isMenu(selected) ? (
-              <p className="hint">Menu items are always available, so no stock changes.</p>
-            ) : null}
-            {shortOnHand ? (
-              <p className="rounded-xl bg-[#FEF0C7] px-3 py-2 text-[14px] font-semibold leading-relaxed text-[#7A4300]">
-                You only have {selected && isCounted(selected) ? selected.stock_qty : 0} in stock. You can still
-                save this order, but add new stock before you mark it as sold.
-              </p>
             ) : null}
             {hint ? (
               <p className="rounded-xl bg-[#FEF6DC] px-3 py-2 text-[14px] font-semibold text-[#7A4300]" role="status">
                 {hint}
               </p>
             ) : null}
-            <button
-              type="submit"
-              disabled={busy}
-              className="btn btn-primary mt-1 min-h-[54px]"
-            >
-              {busy ? "Saving…" : "Save order"}
-            </button>
+            {/* Always in view, so the total and the save button never scroll away on a small phone. */}
+            <div className="sticky bottom-0 -mx-5 flex items-center gap-3 border-t border-[#E3EAE6] bg-white px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+              <div className="min-w-0">
+                <p className="text-[12.5px] font-bold text-[#556259]">
+                  {lines.length} item{lines.length === 1 ? "" : "s"}
+                </p>
+                <p className="amount text-[19px] font-extrabold leading-tight" data-testid="new-order-total">
+                  {total.trim() && parseOptionalNumber(total).blank === false ? formatNaira(Number(total.replace(/[,\s₦]/g, "")) || 0) : running === null ? "No price yet" : formatNaira(running)}
+                </p>
+              </div>
+              <button type="submit" disabled={busy} className="btn btn-primary ml-auto min-h-[54px] shrink-0 !px-6">
+                {busy ? "Saving…" : "Save order"}
+              </button>
+            </div>
           </form>
         </div>
       </div>
     </div>
   );
 }
-
 function OrderDetailSheet({
   order,
   allOrders,
@@ -633,7 +489,7 @@ function OrderDetailSheet({
   error: string | null;
   onConfirm: () => void;
   onCancel: () => void;
-  onReturn: () => void;
+  onReturn: (lines?: Array<{ index: number; quantity: number }>) => void;
   onDelete: () => void;
   onAttachCustomer: (customerId: string) => void;
   onSendReceipt: () => void;
@@ -642,6 +498,7 @@ function OrderDetailSheet({
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
   const [activeTab, setActiveTab] = useState<"details" | "history">("details");
+  const [returnOpen, setReturnOpen] = useState(false);
   const [phoneDraft, setPhoneDraft] = useState("");
   const [phoneNote, setPhoneNote] = useState<string | null>(null);
 
@@ -760,11 +617,22 @@ function OrderDetailSheet({
             ) : (
               <p className="text-[18px] font-extrabold leading-tight text-[#93A098]">Price not set</p>
             )}
-            <span className={`pill ${pending ? "pill-amber" : confirmed ? "pill-green" : "pill-grey"}`}>
-              {pending ? "Not paid yet" : confirmed ? "Sold" : order.source === "quick_sale" ? "Undone" : "Returned"}
+            <span className={`pill ${pending ? "pill-amber" : confirmed ? (isPartlyReturned(order) ? "pill-amber" : "pill-green") : "pill-grey"}`}>
+              {pending ? "Not paid yet" : confirmed ? (isPartlyReturned(order) ? "Part returned" : "Sold") : order.source === "quick_sale" ? "Undone" : "Returned"}
             </span>
           </div>
 
+          {returnOpen ? (
+            <ReturnSheet
+              order={order}
+              busy={busy}
+              onClose={() => setReturnOpen(false)}
+              onReturn={(lines) => {
+                setReturnOpen(false);
+                onReturn(lines);
+              }}
+            />
+          ) : null}
           {error ? (
             <p className="mb-3 rounded-xl bg-red-50 px-3 py-2 text-[14px] font-semibold text-red-800" role="alert">
               {error}
@@ -786,6 +654,7 @@ function OrderDetailSheet({
                       customer={walkIn ? null : order.customer_name}
                       phone={linked?.phone ?? order.customer_phone}
                       total={gross}
+                      lines={order.items}
                     />
                     <button
                       type="button"
@@ -811,7 +680,7 @@ function OrderDetailSheet({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={onReturn}
+                      onClick={order.source === "quick_sale" || order.items.length === 0 ? () => onReturn() : () => setReturnOpen(true)}
                       className="btn btn-quiet"
                     >
                       {order.source === "quick_sale" ? "Undo this sale" : "Customer returned this"}
@@ -899,24 +768,9 @@ function OrderDetailSheet({
                   </p>
                 </>
               ) : (
+                <>
+                <OrderItems order={order} skus={skus} editable={pending} />
                 <dl className="rounded-2xl border border-[#E3EAE6] px-4 text-[14px]">
-                  <div className="flex justify-between gap-3 border-b border-dashed border-[#E3EAE6] py-2.5">
-                    <dt className="shrink-0 text-[#5D6B63]">Item</dt>
-                    <dd className="min-w-0 text-right font-bold text-[#0F1A14]">
-                      {order.items.length === 0 ? (
-                        <span className="font-medium text-[#93A098]">No items yet</span>
-                      ) : (
-                        order.items.map((l, i) => (
-                          <span key={i} className="block">
-                            {lineLabel(l)}
-                            <span className="ml-1.5 font-medium text-[#5D6B63]">
-                              {priceText(l.unit_selling_price)}
-                            </span>
-                          </span>
-                        ))
-                      )}
-                    </dd>
-                  </div>
                   <div className="flex justify-between gap-3 border-b border-dashed border-[#E3EAE6] py-2.5">
                     <dt className="shrink-0 text-[#5D6B63]">Deliver to</dt>
                     <dd className="min-w-0 truncate text-right font-bold text-[#0F1A14]">
@@ -934,6 +788,7 @@ function OrderDetailSheet({
                     <dd className="text-right font-bold text-[#0F1A14]">{intentLabel(order)}</dd>
                   </div>
                 </dl>
+                </>
               )}
               {!unparsed && rawSnippet ? (
                 <p className="mt-2 line-clamp-3 whitespace-pre-wrap rounded-2xl bg-[#F3F6F4] p-3 text-[13.5px] italic text-[#2F3D35]">
@@ -1040,9 +895,12 @@ function OrderDetailSheet({
               ) : null}
 
               {needsRestock ? (
-                <p className="mt-2 rounded-2xl bg-[#FDECEC] px-3 py-2.5 text-[14px] font-semibold text-[#9A2B2B]" role="status">
-                  Not enough in stock. Add new stock before you mark this as sold.
-                </p>
+                <div className="mt-2 rounded-2xl bg-[#FDECEC] px-3 py-2.5 text-[14px] font-semibold text-[#9A2B2B]" role="status">
+                  {stockShortages(order.items, skus).map((s) => (
+                    <p key={s.sku_id}>{shortageText(s)}</p>
+                  ))}
+                  <p className="mt-1 font-medium">Add new stock before you mark this as sold.</p>
+                </div>
               ) : null}
 
             </div>
@@ -1072,7 +930,7 @@ function OrderDetailSheet({
                             {formatDateKey(h.date_key)}
                           </p>
                           <p className="mt-0.5 truncate text-[15px] font-semibold text-[#0F1A14]">
-                            {formatLines(h.items)}
+                            {summariseLines(h.items, 3)}
                           </p>
                         </div>
                         <p className="amount shrink-0 text-[15px] font-bold text-[#065F46]">
@@ -1300,9 +1158,9 @@ export function OrderStream({
     });
   }
 
-  async function onReturn(orderId: string) {
+  async function onReturn(orderId: string, lines?: Array<{ index: number; quantity: number }>) {
     await run(orderId, async () => {
-      const result = await processReturn(orderId);
+      const result = await processReturn(orderId, lines ? { lines } : {});
       const message = formatReturnError(result, skus ?? []);
       if (message) {
         setErrors((prev) => ({ ...prev, [orderId]: message }));
@@ -1431,7 +1289,7 @@ export function OrderStream({
                     ? gross === null
                       ? "No items yet"
                       : "Amount only"
-                    : formatLines(order.items);
+                    : `${summariseLines(order.items, 2)} · ${itemCount(order)} item${itemCount(order) === 1 ? "" : "s"}`;
                 const phone = phoneOf(order);
                 return (
                   <li key={order.order_id} style={{ ["--i" as string]: Math.min(index, 8) }} className="anim-card">
@@ -1479,6 +1337,9 @@ export function OrderStream({
                         >
                           {gross !== null ? `${isConfirmed ? "+" : ""}${formatNaira(gross)}` : "Price not set"}
                         </span>
+                        {isConfirmed && isPartlyReturned(order) ? (
+                          <span className="pill pill-amber !px-1.5 !py-0.5 !text-[10.5px]">Part returned</span>
+                        ) : null}
                         {!isPending && !isConfirmed ? (
                           <span className="pill pill-grey !px-1.5 !py-0.5 !text-[10.5px]">{order.source === "quick_sale" ? "Undone" : "Returned"}</span>
                         ) : null}
@@ -1521,7 +1382,7 @@ export function OrderStream({
             void onCancel(selectedOrder.order_id);
             setSelectedOrderId(null);
           }}
-          onReturn={() => onReturn(selectedOrder.order_id)}
+          onReturn={(lines) => onReturn(selectedOrder.order_id, lines)}
           onDelete={() => {
             void onDelete(selectedOrder.order_id);
             setSelectedOrderId(null);

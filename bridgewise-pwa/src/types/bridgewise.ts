@@ -51,6 +51,14 @@ export interface OrderLine {
   unit_selling_price: number | null;
   /** Set by Confirm Sale: whether this line took stock. Missing on older sales (they did). */
   stock_taken?: boolean;
+  /** A stable id for this line, so two phones editing the same pending order can be merged. Missing on older orders. */
+  line_id?: string;
+  /** The type of the product (for example 'Black'), when the product has types. For display only. */
+  type_label?: string;
+  /** True when the line came from reading a chat and no product matched it yet. Cleared when the vendor picks one. */
+  unmatched?: boolean;
+  /** How many of this line were given back in a part return. Missing means none. */
+  returned_qty?: number;
 }
 
 export type ProductType = "reseller" | "maker";
@@ -159,6 +167,8 @@ export interface Order {
   source?: "shop_link" | "quick_sale";
   /** Makes a quick sale safe to repeat: one basket, one sale, even on a double tap. */
   quick_key?: string;
+  /** Ids of lines the vendor removed from this pending order. Lets two phones' edits be merged without bringing a removed line back. */
+  removed_line_ids?: string[];
   /** A short note kept when the vendor marked this paid from a bank alert. Never the alert itself. */
   paid_note?: string;
   /** The server's id for a buyer order. Makes the import safe to repeat. */

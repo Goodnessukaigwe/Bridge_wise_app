@@ -6,7 +6,7 @@ import {
   createPendingDraft,
   createPendingOrder,
 } from "@/lib/db/transactions";
-import { matchParsedItemToSku, matchParsedItemsToSkus } from "@/lib/ai/skuMatch";
+import { matchParsedItemToSku, matchParsedLines } from "@/lib/ai/skuMatch";
 import { enqueueParse } from "@/lib/sync/syncQueue";
 import type {
   CaptureMethod,
@@ -222,15 +222,17 @@ async function savePendingOrder(
     return { ok: true, kind: "order", order };
   }
 
-  const skus = await db.inventory.toArray();
-  const matched = matchParsedItemsToSkus(parsed.items, skus);
-  if (matched.length === 0) {
+  const skus = (await db.inventory.toArray()).filter((s) => !s.archived);
+  // Every line the customer asked for is kept. A line with no matching product stays
+  // visible as 'Not matched' so the vendor can pick the right one.
+  const wanted = matchParsedLines(parsed.items, skus);
+  if (wanted.length === 0) {
     return { ok: true, kind: "order", order: await draft() };
   }
 
   const order = await createPendingOrder({
     customer_name: parsed.customer_name.trim(),
-    items: matched,
+    items: wanted,
     delivery_address: parsed.delivery_address,
     capture_method,
     intent_classification: parsed.intent_classification,

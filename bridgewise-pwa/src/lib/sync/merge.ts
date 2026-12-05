@@ -1,3 +1,5 @@
+import { lineKey } from "@/lib/orders/lines";
+import type { OrderLine } from "@/types/bridgewise";
 import type { SyncStore } from "@/lib/sync/model";
 
 /**
@@ -20,6 +22,14 @@ import type { SyncStore } from "@/lib/sync/model";
  *    conflict: the server keeps the first and the later phone renumbers its
  *    record (see renumber.ts). Products and customers are never collisions:
  *    their ids are built from the name, so the same id means the same thing.
+ *
+ * 5. Lines of a pending order: when two phones both changed the same pending
+ *    order, the copy that wins keeps its lines and ALSO gets any line the other
+ *    copy has that it has never seen (so a line added on one phone is not lost
+ *    when another phone saves). A line the vendor took off is remembered in
+ *    `removed_line_ids`, so merging never brings it back. If one phone removed a
+ *    line while the other changed it, the changed line stays. Only pending
+ *    orders merge; a sold order is never changed by this.
  *
  * Known limit: stock counts are whole-record. Two phones selling the same
  * product while both offline can lose one change; the phone flags those
@@ -72,4 +82,26 @@ export function incomingWins(
 
   if (incoming.version !== current.version) return incoming.version > current.version;
   return tie;
+}
+
+
+type OrderData = Record<string, unknown>;
+
+export function isPendingOrderData(d: OrderData | null | undefined): boolean {
+  return !!d && d.status === "PENDING_INQUIRY" && !d.ledger_committed && Array.isArray(d.items);
+}
+
+/**
+ * `winner` with any line from `loser` it has never seen added on. Returns
+ * null when there is nothing to add, so callers can keep the winner as it is.
+ */
+export function unionPendingLines(winner: OrderData, loser: OrderData): OrderData | null {
+  if (!isPendingOrderData(winner) || !isPendingOrderData(loser)) return null;
+  const mine = winner.items as OrderLine[];
+  const have = new Set(mine.map(lineKey));
+  const removed = new Set(((winner.removed_line_ids as string[] | undefined) ?? []).filter((k) => typeof k === "string"));
+  const extra = (loser.items as OrderLine[]).filter((l) => !have.has(lineKey(l)) && !removed.has(lineKey(l)));
+  if (extra.length === 0) return null;
+  const tomb = [...new Set([...removed, ...(((loser.removed_line_ids as string[] | undefined) ?? []))])];
+  return { ...winner, items: [...mine, ...extra], ...(tomb.length ? { removed_line_ids: tomb } : {}) };
 }

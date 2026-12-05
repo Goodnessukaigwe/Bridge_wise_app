@@ -43,6 +43,44 @@ async function pendingFor(ex: ToolExecutor, product = "black shoes", quantity = 
   return out.response.order_ref as string;
 }
 
+describe("the assistant with several items on one order", () => {
+  beforeEach(async () => {
+    await db.delete();
+    await db.open();
+  });
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  it("creates one order with every line, reads it back, changes it, and its approval card shows every line and the total", async () => {
+    await seed();
+    const ex = new ToolExecutor();
+    const made = await ex.run("create_pending_order", {
+      customer_name: "Chioma",
+      items: [{ product: "black shoes", quantity: 2 }, { product: "ankara", quantity: 3 }],
+    });
+    const ref = made.response.order_ref as string;
+    expect((made.response.items as unknown[]).length).toBe(2);
+    expect(await db.orders.count()).toBe(1);
+    expect(made.response.total).toBe(2 * 15000 + 3 * 6000);
+
+    const read = await ex.run("get_order", { order_ref: ref });
+    expect((read.response.items as { product: string; quantity: number }[]).map((l) => [l.product, l.quantity])).toEqual([["Black Shoes", 2], ["Ankara Fabric", 3]]);
+
+    const changed = await ex.run("update_pending_order", { order_ref: ref, items: [{ product: "black shoes", quantity: 1 }, { product: "ankara", quantity: 3 }] });
+    expect(changed.response.updated).toBe(true);
+    expect(changed.response.total).toBe(15000 + 3 * 6000);
+
+    const prop = await ex.run("confirm_sale", { order_ref: ref });
+    const text = JSON.stringify(prop);
+    expect(text).toContain("1 × Black Shoes");
+    expect(text).toContain("3 × Ankara Fabric");
+    expect(text).toContain("₦33,000");
+    // Asking is not doing: nothing has moved yet.
+    expect((await db.orders.get(ref))!.status).toBe("PENDING_INQUIRY");
+  });
+});
+
 describe("tool executor", () => {
   beforeEach(async () => {
     await db.delete();

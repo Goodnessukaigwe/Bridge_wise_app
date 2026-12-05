@@ -1,4 +1,5 @@
 import { naira } from "@/lib/stock/model";
+import { summariseLines } from "@/lib/orders/lines";
 
 /** Where customers should pay. Typed by the vendor; the app never connects to a bank. */
 export type PayAccount = { id: string; bank: string; number: string; name: string; main?: boolean };
@@ -88,7 +89,7 @@ export function publicAccounts(p: PaySettings | undefined | null): PublicAccount
  * The message the vendor sends to a customer who has not paid yet. Null when
  * the vendor has no account to share or has switched the messages off.
  */
-export function paymentDetailsMessage(input: { customer?: string | null; total: number | null; settings: PaySettings | null | undefined; shopName?: string | null }): string | null {
+export function paymentDetailsMessage(input: { customer?: string | null; total: number | null; settings: PaySettings | null | undefined; shopName?: string | null; lines?: Array<{ product_name: string; quantity: number }> }): string | null {
   const s = input.settings;
   if (!s || !s.useInMessages) return null;
   const accs = ordered(s).filter((a) => a.number.trim() || a.name.trim());
@@ -97,8 +98,14 @@ export function paymentDetailsMessage(input: { customer?: string | null; total: 
   const shop = (input.shopName ?? "").trim();
   const order = shop ? `thank you for your order from ${shop}.` : "thank you for your order.";
   const hello = who ? `Hello ${who}, ${order}` : `Hello, ${order}`;
+  const items = input.lines && input.lines.length > 0 ? ` ${linesSentence(input.lines)}` : "";
   const total = input.total && input.total > 0 ? ` Your total is ${naira(input.total)}.` : "";
   const [first, ...rest] = accs;
   const more = rest.length ? ` You can also pay to ${rest.map(payLine).join(" or ")}.` : "";
-  return `${hello}${total} Please pay to ${payLine(first)}.${more} Please confirm with me on this chat before you pay. Send the alert here after paying.`;
+  return `${hello}${items}${total} Please pay to ${payLine(first)}.${more} Please confirm with me on this chat before you pay. Send the alert here after paying.`;
+}
+
+/** 'You ordered Jollof rice x2, Chicken x1 and Zobo x3.' Shortened with '+N more' when there are more than six. */
+export function linesSentence(lines: Array<{ product_name: string; quantity: number }>): string {
+  return `You ordered ${summariseLines(lines, 6)}.`;
 }

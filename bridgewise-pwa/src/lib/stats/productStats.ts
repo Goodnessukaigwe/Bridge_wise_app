@@ -1,3 +1,4 @@
+import { keptQty } from "@/lib/orders/lines";
 import { groupKey, isMoney, lineValue, productNameOf, safeQty, typeLabelOf } from "@/lib/stock/model";
 import type { LedgerEntry, Order, Sku } from "@/types/bridgewise";
 
@@ -116,8 +117,11 @@ export function buildSaleLines(
     const weightSum = weights.reduce((a, b) => a + b, 0) || 1;
 
     order.items.forEach((item, i) => {
-      const revenue = exact ? (values[i] ?? 0) : (gross * weights[i]) / weightSum;
-      const cost = isMoney(item.unit_cost_price) ? item.unit_cost_price * safeQty(item.quantity) : 0;
+      // Units given back in a part return no longer count as sold.
+      const kept = keptQty(item) / safeQty(item.quantity);
+      if (kept <= 0) return;
+      const revenue = (exact ? (values[i] ?? 0) : (gross * weights[i]) / weightSum) * kept;
+      const cost = (isMoney(item.unit_cost_price) ? item.unit_cost_price * safeQty(item.quantity) : 0) * kept;
       const sku = item.product_id ? bySku.get(item.product_id) : undefined;
       const name = sku ? productNameOf(sku) : item.product_name || "Item";
       lines.push({
@@ -125,7 +129,7 @@ export function buildSaleLines(
         productId: sku ? groupKey(sku) : item.product_id || item.product_name || "item",
         name,
         typeLabel: sku ? typeLabelOf(sku) : "",
-        qty: safeQty(item.quantity),
+        qty: keptQty(item),
         revenue,
         profit: revenue - cost,
         costMissing: !isMoney(item.unit_cost_price),

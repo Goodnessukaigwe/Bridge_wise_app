@@ -21,7 +21,7 @@ kind:
 
 expense → amount (single) or expenses[] (multiple costs, one row each); category; note; items=[]; customer_name=""; delivery_address="".
 restock → qty; sku_hint; items[0]={product_name: sku_hint, quantity: qty}; total_cost (0 if unknown); customer_name=""; delivery_address="".
-order → customer_name (WhatsApp header like "[11/12] Amaka:" or in-text self-ID; empty if unknown); delivery_address (location phrase; empty if none); items[] with product_name and quantity (default 1 when implied); payment_signal_detected=true for "transfer sent/don go", "I have paid", "I go pay", "POS", "send account"; intent_classification=HIGH_PURCHASE_INTENT when buying/paying, INQUIRY when asking price or availability; suggested_status=READY_TO_CONFIRM only when payment_signal_detected.
+order → customer_name (WhatsApp header like "[11/12] Amaka:" or in-text self-ID; empty if unknown); delivery_address (location phrase; empty if none); items[] with ONE row for EVERY different thing the customer asks for, each with product_name and quantity (default 1 when implied). Example: "Chioma wants 2 jollof, 1 chicken and 3 zobo" gives customer_name "Chioma" and three rows: jollof x2, chicken x1, zobo x3. Never merge different products into one row and never drop one. If the text has several different customers, describe only the first customer; never merge customers into one order; payment_signal_detected=true for "transfer sent/don go", "I have paid", "I go pay", "POS", "send account"; intent_classification=HIGH_PURCHASE_INTENT when buying/paying, INQUIRY when asking price or availability; suggested_status=READY_TO_CONFIRM only when payment_signal_detected.
 
 Extraction only. Never confirm a sale, deduct stock, or mark a ledger committed.`;
 
