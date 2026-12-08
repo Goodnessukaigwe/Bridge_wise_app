@@ -63,6 +63,23 @@ handled by OnRecord's own server routes; **Supabase is used only as the database
 - Gmail allows about 500 emails a day, so the server stops at 450 a day in total
   and 5 an hour per address.
 
+## Product photos
+
+**Run the SQL.** In Supabase **SQL Editor**, paste the whole of
+`supabase/migrations/20261208100000_product_photos.sql` and click **Run**, before
+or right after deploying. It makes the public `product-photos` storage bucket.
+No new environment variables are needed. Without it, photos stay on the vendor's
+phone as 'Waiting to upload'.
+
+- Up to 3 photos per product, shared by its types. The phone shrinks each to
+  1080 px JPEG (under 600 KB), which also drops location and camera details.
+- Photos are saved on the phone first and uploaded through `/api/store/photo`
+  when online. Buyers see only uploaded photos.
+- The bucket is public: anyone with a photo's address can view it, even if the
+  shop link is paused. Deleting the account deletes its photos.
+- Known limit: removing a whole product leaves its files in storage until the
+  account is deleted.
+
 ## How sync works
 
 - Every change to orders, products, ledger entries, customers or business

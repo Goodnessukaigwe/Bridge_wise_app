@@ -13,6 +13,8 @@ export type PublishItem = {
   sold_out: boolean;
   /** Products with types list the types; the product itself is then not ordered. */
   types?: PublishType[];
+  /** Web addresses of the vendor's uploaded photos, cover first. */
+  photos?: string[];
 };
 
 /** Kept on the server (storefronts.items). `sku_id` is private. */
@@ -24,6 +26,7 @@ export type StoredItem = {
   price: number | null;
   sold_out: boolean;
   types?: StoredType[];
+  photos?: string[];
 };
 
 /** Server to buyer. Opaque refs only. */
@@ -34,6 +37,7 @@ export type PublicItem = {
   price: number | null;
   sold_out: boolean;
   types?: PublicType[];
+  photos?: string[];
 };
 /** Where to pay. Only accounts the vendor switched on for the shop link ever get here. */
 export type PublicAccount = { bank: string; number: string; name: string };

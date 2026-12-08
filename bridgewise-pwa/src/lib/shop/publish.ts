@@ -1,3 +1,4 @@
+import { groupPhotos } from "@/lib/photos/model";
 import { groupProducts, isCounted, isMoney } from "@/lib/stock/model";
 import type { PublishItem } from "@/lib/shop/types";
 import type { Sku } from "@/types/bridgewise";
@@ -17,17 +18,20 @@ export function buildPublishItems(skus: Sku[]): PublishItem[] {
     const listed = g.items.filter((s) => !s.hide_on_link);
     if (listed.length === 0) continue;
     const price = (s: Sku) => (isMoney(s.unit_selling_price) ? s.unit_selling_price : null);
+    const urls = groupPhotos(g.items).flatMap((p) => (p.url ? [p.url] : []));
+    const photos = urls.length > 0 ? { photos: urls } : {};
     if (g.hasTypes) {
       out.push({
         sku_id: listed[0].sku_id,
         name: g.name,
         price: null,
+        ...photos,
         sold_out: listed.every(soldOut),
         types: listed.map((s) => ({ sku_id: s.sku_id, label: s.type_label?.trim() || "Standard", price: price(s), sold_out: soldOut(s) })),
       });
     } else {
       const s = listed[0];
-      out.push({ sku_id: s.sku_id, name: g.name, price: price(s), sold_out: soldOut(s) });
+      out.push({ sku_id: s.sku_id, name: g.name, price: price(s), sold_out: soldOut(s), ...photos });
     }
   }
   return out;

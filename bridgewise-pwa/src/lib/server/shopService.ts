@@ -14,6 +14,7 @@ import type {
   StoredItem,
   StoredType,
 } from "@/lib/shop/types";
+import { cleanPhotoUrls } from "@/lib/server/photoService";
 import type { ServerStore } from "@/lib/server/store";
 import { normalisePhone } from "@/lib/whatsapp";
 
@@ -82,7 +83,7 @@ export type PublishResult =
   | { ok: true; slug: string; enabled: boolean; updated_at: string }
   | { ok: false; error: "whatsapp_needed" | "bad_items" };
 
-function cleanItems(userId: string, raw: unknown): StoredItem[] | null {
+function cleanItems(store: ServerStore, userId: string, raw: unknown): StoredItem[] | null {
   if (!Array.isArray(raw) || raw.length > SHOP.maxItems) return null;
   const out: StoredItem[] = [];
   const seen = new Set<string>();
@@ -101,6 +102,7 @@ function cleanItems(userId: string, raw: unknown): StoredItem[] | null {
         return { ref: refFor(userId, `sku|${tsku}`), sku_id: tsku, label, price: money(t.price), sold_out: t.sold_out === true };
       })
       .filter((t): t is NonNullable<typeof t> => t !== null);
+    const photos = cleanPhotoUrls(store, userId, r.photos);
     out.push({
       ref: refFor(userId, `item|${sku}`),
       sku_id: sku,
@@ -108,6 +110,7 @@ function cleanItems(userId: string, raw: unknown): StoredItem[] | null {
       price: money(r.price),
       sold_out: r.sold_out === true,
       ...(types.length > 0 ? { types } : {}),
+      ...(photos.length > 0 ? { photos } : {}),
     });
   }
   return out;
@@ -155,7 +158,7 @@ export async function publishShop(store: ServerStore, userId: string, input: Pub
   if (input.business_name !== undefined) patch.business_name = oneLine(input.business_name, SHOP.businessNameMax);
   if (typeof input.email_backup === "boolean") patch.email_backup = input.email_backup;
   if (input.items !== undefined) {
-    const items = cleanItems(userId, input.items);
+    const items = cleanItems(store, userId, input.items);
     if (!items) return { ok: false, error: "bad_items" };
     patch.items = items;
   }
@@ -203,6 +206,7 @@ function toPublic(items: StoredItem[]): PublicItem[] {
     ref: i.ref,
     name: i.name,
     price: i.price,
+    ...(i.photos ? { photos: i.photos } : {}),
     sold_out: i.sold_out || (!!i.types && i.types.every((t) => t.sold_out)),
     ...(i.types
       ? { types: i.types.map((t) => ({ ref: t.ref, label: t.label, price: t.price, sold_out: t.sold_out })) }

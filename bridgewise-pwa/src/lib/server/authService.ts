@@ -1,5 +1,6 @@
 import { CODE_TTL_MS, checkCode, hashCode, newCode, RESEND_COOLDOWN_MS } from "@/lib/server/codes";
 import { sendMail } from "@/lib/server/mailer";
+import { photoFolder } from "@/lib/server/photoService";
 import { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from "@/lib/server/passwords";
 import type { AppUser, CodePurpose, ServerStore } from "@/lib/server/store";
 import { ACCESS_TTL_S, newRefresh, rotateRefresh, signAccess } from "@/lib/server/tokens";
@@ -234,6 +235,8 @@ export async function deleteAccount(
   const password = typeof input.password === "string" ? input.password : "";
   if (!password || !(await verifyPassword(password, user.password_hash))) return bad("wrong_password", 401);
   await store.refresh.revokeAllForUser(user.id);
+  // Photos are files, not rows, so deleting the user does not remove them.
+  await store.photos.removeFolder(photoFolder(user.id));
   await store.users.delete(user.id);
   return { ok: true };
 }

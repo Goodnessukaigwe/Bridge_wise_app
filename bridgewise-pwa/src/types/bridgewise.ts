@@ -66,6 +66,9 @@ export type ProductType = "reseller" | "maker";
 /** `counted` products have a stock count. `menu` items are always available. */
 export type SkuKind = "counted" | "menu";
 
+/** One product photo. `url` is set once it has been uploaded. */
+export type ProductPhoto = { id: string; url?: string };
+
 export interface Sku {
   /** Sync bookkeeping, set by the outbox middleware, never by app code. */
   _sync?: SyncMeta;
@@ -97,6 +100,10 @@ export interface Sku {
   archived?: boolean;
   /** The vendor chose not to list this on the shop link. Missing means listed. */
   hide_on_link?: boolean;
+  /** Up to three, shared by all types of a product (see src/lib/photos/model.ts). */
+  photos?: ProductPhoto[];
+  /** When `photos` was last changed. */
+  photos_at?: number;
 }
 
 export interface LedgerEntry {

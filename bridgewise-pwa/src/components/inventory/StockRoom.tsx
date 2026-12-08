@@ -4,6 +4,7 @@ import { PackagePlus, Plus, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { EmptyState, ShelfArt } from "@/components/ui/Illustrations";
 import { Hint, Sheet } from "@/components/ui/Sheet";
+import { DraftPhotos, ProductPhotos, usePhotoSources, type DraftPhoto } from "@/components/inventory/ProductPhotos";
 import { RestockSheet } from "@/components/inventory/RestockSheet";
 import { AssistantButton } from "@/components/shell/AssistantButton";
 import { useOrders, useSkus } from "@/lib/db/hooks";
@@ -17,10 +18,13 @@ import {
   type ProductTypeInput,
 } from "@/lib/db/products";
 import { describeDbError } from "@/lib/db/retry";
+import { addPhotos } from "@/lib/photos/client";
+import { groupPhotos } from "@/lib/photos/model";
 import { sevenDayVelocityFromOrders } from "@/lib/db/transactions";
 import {
   costText,
   groupHealth,
+  groupKey,
   groupProducts,
   healthOf,
   isCounted,
@@ -89,13 +93,20 @@ function ProductCard({
   const health = groupHealth(group);
   const menu = group.kind === "menu";
   const single = group.items[0];
+  const cover = groupPhotos(group.items).slice(0, 1);
+  const coverSrc = usePhotoSources(cover)[cover[0]?.id ?? ""];
   return (
     <li className="anim-card" style={{ ["--i" as string]: Math.min(index, 8) }}>
       <button type="button" onClick={onOpen} className="flex min-h-16 w-full items-center gap-3 py-3 text-left">
         <span
-          className={`flex size-11 shrink-0 items-center justify-center rounded-[14px] text-[16px] font-extrabold ${tileClass(health)}`}
+          className={`flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[14px] text-[16px] font-extrabold ${tileClass(health)}`}
         >
-          {initial(group.name)}
+          {coverSrc ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={coverSrc} alt="" className="size-full object-cover" />
+          ) : (
+            initial(group.name)
+          )}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-bold text-[#0F1A14]">{group.name}</span>
@@ -200,6 +211,7 @@ function ProductFormSheet({ onClose }: { onClose: () => void }) {
   const [batchCost, setBatchCost] = useState("");
   const [batchQty, setBatchQty] = useState("");
   const [rows, setRows] = useState<TypeRow[]>([]);
+  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
   const [nextId, setNextId] = useState(1);
   const [hint, setHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -235,6 +247,7 @@ function ProductFormSheet({ onClose }: { onClose: () => void }) {
       threshold.trim() ||
       batchCost.trim() ||
       batchQty.trim() ||
+      photos.length > 0 ||
       rows.some((r) => r.label.trim() || r.count.trim() || r.price.trim() || r.cost.trim());
     if (!typedAnything) {
       setHint(HINT_EMPTY);
@@ -269,7 +282,7 @@ function ProductFormSheet({ onClose }: { onClose: () => void }) {
 
     setBusy(true);
     try {
-      await createProduct({
+      const made = await createProduct({
         name,
         kind: menu ? "menu" : "counted",
         cost: costN,
@@ -281,6 +294,12 @@ function ProductFormSheet({ onClose }: { onClose: () => void }) {
         batch_cost: maker && !bc.blank && bc.ok ? bc.value : null,
         batch_qty: maker && !bq.blank && bq.ok ? bq.value : null,
       });
+      // The product is saved by now, so a photo problem must not save it a second time.
+      if (photos.length) {
+        await addPhotos(groupKey(made[0]), photos.map((p) => p.blob)).catch(() =>
+          window.alert("The product was saved, but its photos were not. Open the product to add them again."),
+        );
+      }
       onClose();
     } catch (err) {
       setHint(describeDbError(err, "Could not save this product. Please try again."));
@@ -311,6 +330,7 @@ function ProductFormSheet({ onClose }: { onClose: () => void }) {
         </div>
 
         <Field label="Product name" value={name} onChange={setName} placeholder="Chanel bag" />
+        <DraftPhotos photos={photos} onChange={setPhotos} />
 
         {maker ? (
           <>
@@ -721,6 +741,7 @@ function ProductSheet({
               ? `${group.totalLeft} left in all`
               : "Stock not counted"}
         </p>
+        <ProductPhotos group={group} />
         <ul className="divide-y divide-[#EEF3F0] rounded-2xl border border-[#E3EAE6] px-3">
           {group.items.map((sku) => {
             const pace = healthOf(sku) === "YELLOW" ? paceOf(sku) : 0;

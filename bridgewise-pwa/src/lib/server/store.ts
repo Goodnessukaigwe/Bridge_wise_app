@@ -105,6 +105,15 @@ export interface ServerStore {
     remove(endpoint: string, userId?: string): Promise<void>;
     touch(endpoint: string): Promise<void>;
   };
+  /** Product photo files. Paths are `<vendor folder>/<photo id>.jpg`. */
+  photos: {
+    put(path: string, bytes: Uint8Array): Promise<void>;
+    count(folder: string): Promise<number>;
+    remove(paths: string[]): Promise<void>;
+    removeFolder(folder: string): Promise<void>;
+    /** The public web address of a path. */
+    url(path: string): string;
+  };
   sync: {
     get(userId: string, store: SyncStore, ids: string[]): Promise<ServerRow[]>;
     /** Upserts; the database sets updated_at. */

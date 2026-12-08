@@ -37,7 +37,34 @@ export function supabaseStore(): ServerStore {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
 
+  const bucket = () => db.storage.from("product-photos");
+  const listFolder = async (folder: string) => {
+    const r = await bucket().list(folder, { limit: 1000 });
+    if (r.error) throw new Error("db_photo_list_error");
+    return r.data.map((f) => `${folder}/${f.name}`);
+  };
+  const removePaths = async (paths: string[]) => {
+    if (paths.length === 0) return;
+    if ((await bucket().remove(paths)).error) throw new Error("db_photo_remove_error");
+  };
+
   cached = {
+    photos: {
+      async put(path, bytes) {
+        const r = await bucket().upload(path, bytes, { contentType: "image/jpeg", cacheControl: "31536000", upsert: true });
+        if (r.error) throw new Error("db_photo_put_error");
+      },
+      async count(folder) {
+        return (await listFolder(folder)).length;
+      },
+      remove: removePaths,
+      async removeFolder(folder) {
+        await removePaths(await listFolder(folder));
+      },
+      url(path) {
+        return bucket().getPublicUrl(path).data.publicUrl;
+      },
+    },
     users: {
       async byEmail(email) {
         return check(await db.from("app_users").select("*").eq("email", email).maybeSingle(), "user") as AppUser | null;

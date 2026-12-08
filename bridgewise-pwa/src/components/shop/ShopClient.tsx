@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { AboutShop } from "@/components/shop/AboutShop";
 import { PayFlow } from "@/components/shop/PayFlow";
+import { PhotoCarousel } from "@/components/shop/PhotoCarousel";
 import { ReportShop } from "@/components/shop/ReportShop";
 import { SHOP } from "@/lib/shop/config";
 import { formatPhoneDisplay } from "@/lib/whatsapp";
@@ -26,7 +27,7 @@ function Stepper({ qty, onChange, label, disabled }: { qty: number; onChange: (n
   const btn =
     "flex size-11 shrink-0 items-center justify-center rounded-full border text-[22px] font-bold leading-none select-none disabled:opacity-40";
   return (
-    <div className="flex shrink-0 items-center gap-1" role="group" aria-label={label}>
+    <div className="flex w-full shrink-0 items-center justify-between" role="group" aria-label={label}>
       <button type="button" className={`${btn} border-[#C9D6CF] bg-white text-[#0B4D35]`} onClick={() => onChange(Math.max(0, qty - 1))} disabled={disabled || qty === 0} aria-label={`One less ${label}`}>
         −
       </button>
@@ -42,6 +43,67 @@ function Stepper({ qty, onChange, label, disabled }: { qty: number; onChange: (n
 
 function priceText(p: number | null): string {
   return p == null ? "Ask for price" : formatNaira(p);
+}
+
+type TileProps = { cart: Map<string, number>; setQty: (ref: string, n: number) => void };
+
+const TILE = "flex min-w-0 flex-col rounded-3xl border border-[#E3EAE6] bg-white p-2 shadow-[0_6px_18px_-12px_rgba(11,77,53,0.35)]";
+
+function PriceLine({ price, soldOut }: { price: number | null; soldOut: boolean }) {
+  return <p className={`text-[14px] ${soldOut ? "font-bold text-[#B93A3A]" : "text-[#556259]"}`}>{soldOut ? "Sold out" : priceText(price)}</p>;
+}
+
+/**
+ * Items without types sit together in a two-column grid. A product with types
+ * gets a section of its own below, with its photos and a tile for each type.
+ */
+function ProductTiles({ items, cart, setQty }: TileProps & { items: PublicItem[] }) {
+  const singles = items.filter((i) => !i.types?.length);
+  const typed = items.filter((i) => i.types?.length);
+  return (
+    <div className="flex flex-col gap-5 px-4 pt-4">
+      {singles.length > 0 ? (
+        <ul className="grid grid-cols-2 gap-3">
+          {singles.map((i) => (
+            <li key={i.ref} className={TILE}>
+              {i.photos?.length ? (
+                <PhotoCarousel photos={i.photos} name={i.name} dim={i.sold_out} className="aspect-square rounded-2xl" />
+              ) : (
+                <div className="flex aspect-square items-center justify-center rounded-2xl bg-[#E4F1EA] text-[40px] font-extrabold text-[#0B4D35]/60" aria-hidden>
+                  {i.name.charAt(0).toUpperCase()}
+                </div>
+              )}
+              <div className="flex-1 px-1 py-2">
+                <p className="line-clamp-2 break-words text-[15px] font-bold leading-snug">{i.name}</p>
+                <PriceLine price={i.price} soldOut={i.sold_out} />
+              </div>
+              <Stepper qty={cart.get(i.ref) ?? 0} onChange={(n) => setQty(i.ref, n)} label={i.name} disabled={i.sold_out} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {typed.map((i) => (
+        <section key={i.ref} aria-label={i.name} className="rounded-[28px] bg-[#F3F6F4] p-3">
+          {i.photos?.length ? <PhotoCarousel photos={i.photos} name={i.name} dim={i.sold_out} className="mb-3 aspect-[4/3] rounded-2xl" /> : null}
+          <div className="px-1 pb-2">
+            <h2 className="break-words text-[18px] font-extrabold leading-snug">{i.name}</h2>
+            {i.sold_out ? <p className="text-[13px] font-bold text-[#B93A3A]">Sold out</p> : <p className="text-[13px] text-[#556259]">Choose a type</p>}
+          </div>
+          <ul className="grid grid-cols-2 gap-2">
+            {i.types!.map((t) => (
+              <li key={t.ref} className={TILE}>
+                <div className="flex-1 px-1 pb-2 pt-1">
+                  <p className="break-words text-[15px] font-bold leading-snug">{t.label}</p>
+                  <PriceLine price={t.price} soldOut={t.sold_out} />
+                </div>
+                <Stepper qty={cart.get(t.ref) ?? 0} onChange={(n) => setQty(t.ref, n)} label={`${i.name} ${t.label}`} disabled={t.sold_out} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
 }
 
 export function ShopClient({ slug, shop }: { slug: string; shop: PublicShop }) {
@@ -200,42 +262,7 @@ export function ShopClient({ slug, shop }: { slug: string; shop: PublicShop }) {
           ) : shown.length === 0 ? (
             <p className="px-5 py-10 text-center text-[15px] text-[#556259]">No item matches that search.</p>
           ) : (
-            <ul className="divide-y divide-[#E3EAE6] px-4">
-              {shown.map((i) => (
-                <li key={i.ref} className="py-3">
-                  {i.types && i.types.length > 0 ? (
-                    <>
-                      <div className="flex items-center gap-3">
-                        {/* Room for a photo later: a square thumbnail slot. */}
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[16px] font-bold">{i.name}</p>
-                          {i.sold_out ? <p className="text-[13px] font-bold text-[#B93A3A]">Sold out</p> : <p className="text-[13px] text-[#556259]">Choose a type</p>}
-                        </div>
-                      </div>
-                      <ul className="mt-2 flex flex-col gap-2">
-                        {i.types.map((t) => (
-                          <li key={t.ref} className="flex items-center gap-3 rounded-2xl bg-[#F3F6F4] px-3 py-2">
-                            <div className="min-w-0 flex-1">
-                              <p className="text-[15px] font-bold">{t.label}</p>
-                              <p className={`text-[13.5px] ${t.sold_out ? "font-bold text-[#B93A3A]" : "text-[#556259]"}`}>{t.sold_out ? "Sold out" : priceText(t.price)}</p>
-                            </div>
-                            <Stepper qty={cart.get(t.ref) ?? 0} onChange={(n) => setQty(t.ref, n)} label={`${i.name} ${t.label}`} disabled={t.sold_out} />
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  ) : (
-                    <div className="flex items-center gap-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[16px] font-bold">{i.name}</p>
-                        <p className={`text-[14px] ${i.sold_out ? "font-bold text-[#B93A3A]" : "text-[#556259]"}`}>{i.sold_out ? "Sold out" : priceText(i.price)}</p>
-                      </div>
-                      <Stepper qty={cart.get(i.ref) ?? 0} onChange={(n) => setQty(i.ref, n)} label={i.name} disabled={i.sold_out} />
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <ProductTiles items={shown} cart={cart} setQty={setQty} />
           )}
           <p className="px-5 pt-4 text-[13px] text-[#556259]">Prices and availability are confirmed by the shop.</p>
         </>

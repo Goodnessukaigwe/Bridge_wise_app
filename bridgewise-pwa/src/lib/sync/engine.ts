@@ -420,6 +420,7 @@ export async function clearLocalData(db: BridgeWiseDB, userId: string | null, cu
     db.sync_outbox,
     db.sync_queue,
     db.chat_messages,
+    db.photo_blobs,
   ];
   await db.transaction("rw", tables, async (tx) => {
     markRemote(tx);

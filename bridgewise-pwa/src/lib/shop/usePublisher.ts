@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BUSINESS_EVENT } from "@/lib/business";
 import { useAllSkus } from "@/lib/db/hooks";
+import { syncPhotos } from "@/lib/photos/client";
 import { SHOP_EVENT, currentShopData, loadShopLocal, publishShop } from "@/lib/shop/client";
 
 /**
@@ -29,6 +30,11 @@ export function useShopPublisher() {
       clearInterval(timer);
     };
   }, []);
+
+  // Photos go up even when the link is off, so the vendor's other phones can see them.
+  useEffect(() => {
+    if (skus) void syncPhotos();
+  }, [skus, tick]);
 
   useEffect(() => {
     if (!skus) return;

@@ -20,6 +20,8 @@ export const SHOP = {
   maxBodyChars: 8_000,
   /** Largest publish body accepted, in characters. */
   maxPublishChars: 400_000,
+  /** Product photo uploads from one vendor. */
+  photoUploadsPerHour: 120,
   /** Imported orders are deleted from the server after this many days. */
   keepImportedDays: 30,
   /** At most one email about new orders per vendor in this window (seconds). */

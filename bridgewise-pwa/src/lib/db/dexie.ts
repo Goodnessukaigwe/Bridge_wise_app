@@ -33,6 +33,9 @@ export type StockCheck = {
   at: number;
 };
 
+/** A photo kept on this phone. `upload` and `delete` still have to reach the server. */
+export type PhotoBlob = { id: string; blob?: Blob; state: "upload" | "done" | "delete" };
+
 export class BridgeWiseDB extends Dexie {
   orders!: EntityTable<Order, "order_id">;
   inventory!: EntityTable<Sku, "sku_id">;
@@ -46,6 +49,9 @@ export class BridgeWiseDB extends Dexie {
   business_profile!: EntityTable<BusinessProfile, "id">;
   /** Products to check after sync found a stock problem. Phone-only. */
   stock_checks!: EntityTable<StockCheck, "sku_id">;
+
+  /** Product photos on this phone. Phone-only: the photo list on each product is what syncs. */
+  photo_blobs!: EntityTable<PhotoBlob, "id">;
 
   constructor(name = "BridgeWise") {
     super(name);
@@ -97,6 +103,9 @@ export class BridgeWiseDB extends Dexie {
             });
         }
       });
+    this.version(6).stores({
+      photo_blobs: "&id, state",
+    });
     this.use(outboxMiddleware);
   }
 }

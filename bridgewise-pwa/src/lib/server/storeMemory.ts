@@ -19,6 +19,8 @@ export function memoryStore() {
   const pushRows = new Map<string, PushSub>(); // by endpoint
   let clock = Date.parse("2026-11-28T00:00:00.000Z");
   let fail = 0;
+  const files = new Map<string, Uint8Array>(); // photo path -> bytes
+  const inFolder = (folder: string) => [...files.keys()].filter((p) => p.startsWith(`${folder}/`));
 
   const now = () => new Date().toISOString();
   const serverTime = () => new Date((clock += 1)).toISOString();
@@ -31,6 +33,21 @@ export function memoryStore() {
   };
 
   const store: ServerStore = {
+    photos: {
+      async put(path, bytes) {
+        files.set(path, bytes);
+      },
+      async count(folder) {
+        return inFolder(folder).length;
+      },
+      async remove(paths) {
+        for (const p of paths) files.delete(p);
+      },
+      async removeFolder(folder) {
+        for (const p of inFolder(folder)) files.delete(p);
+      },
+      url: (path) => `https://photos.test/${path}`,
+    },
     users: {
       async byEmail(email) {
         return [...users.values()].find((u) => u.email === email) ?? null;
@@ -240,6 +257,7 @@ export function memoryStore() {
     codes,
     tokens,
     sync,
+    files,
     reports: reportRows,
     /** Make the next `n` sync writes fail, to test retries. */
     failNextPuts(n: number) {
