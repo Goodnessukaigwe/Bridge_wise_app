@@ -76,7 +76,7 @@ export function PayCard({
 }) {
   if (accounts.length === 0) {
     return (
-      <p className="rounded-2xl bg-[#F3F6F4] px-4 py-3 text-[14.5px] font-semibold text-[#2F3D35]">
+      <p className="rounded-2xl border border-[#DCE5E0] bg-white px-4 py-3 text-[14.5px] font-semibold text-[#2F3D35]">
         {shopName ? `${shopName} will` : "The shop will"} send you payment details on WhatsApp.
       </p>
     );
@@ -111,7 +111,7 @@ export function PayCard({
       </div>
 
       {others.length > 0 ? (
-        <div className="rounded-2xl border border-[#E3EAE6] p-4">
+        <div className="rounded-2xl border border-[#DCE5E0] bg-white p-4">
           <p className="text-[14px] font-extrabold text-[#0F1A14]">Other ways to pay</p>
           <ul className="mt-2 flex flex-col gap-3">
             {others.map((a, i) => (

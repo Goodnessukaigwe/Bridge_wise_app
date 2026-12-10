@@ -45,13 +45,13 @@ export function PayFlowView(p: PayFlowViewProps) {
   if (!p.hasPay) {
     return (
       <section className="flex flex-col gap-3" aria-label="Payment">
-        <p className="rounded-2xl bg-[#F3F6F4] px-4 py-3 text-[14.5px] font-semibold text-[#2F3D35]">
+        <p className="rounded-2xl border border-[#DCE5E0] bg-white px-4 py-3 text-[14.5px] font-semibold text-[#2F3D35]">
           {p.shopName ? `${p.shopName} will` : "The shop will"} send you payment details on WhatsApp.
         </p>
         <a
           href={whatsAppLink(p.whatsapp, p.messageText)}
           rel="noopener"
-          className="flex min-h-16 items-center justify-center rounded-2xl bg-[#1FAA59] px-4 text-center text-[18px] font-extrabold text-white"
+          className="flex min-h-16 items-center justify-center rounded-2xl bg-[#0E7A3D] px-4 text-center text-[18px] font-extrabold text-white"
         >
           Send on WhatsApp
         </a>
@@ -63,7 +63,7 @@ export function PayFlowView(p: PayFlowViewProps) {
   }
   return (
     <section className="flex flex-col gap-3" aria-label="Before you pay">
-      <div className="rounded-3xl border border-[#E3EAE6] p-4">
+      <div className="rounded-[20px] border border-[#DCE5E0] bg-white p-4">
         <h3 className="text-[18px] font-extrabold text-[#0F1A14]">Before you pay</h3>
         <dl className="mt-2 text-[15px]">
           {p.shopName ? <dd className="font-bold text-[#0F1A14]">{p.shopName}</dd> : null}
@@ -75,7 +75,7 @@ export function PayFlowView(p: PayFlowViewProps) {
           href={whatsAppLink(p.whatsapp, p.messageText)}
           rel="noopener"
           onClick={p.onTapWhatsApp}
-          className="mt-3 flex min-h-16 items-center justify-center rounded-2xl bg-[#1FAA59] px-4 text-center text-[18px] font-extrabold text-white"
+          className="mt-3 flex min-h-16 items-center justify-center rounded-2xl bg-[#0E7A3D] px-4 text-center text-[18px] font-extrabold text-white"
         >
           Message the shop on WhatsApp
         </a>

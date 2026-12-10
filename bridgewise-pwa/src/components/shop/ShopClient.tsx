@@ -21,22 +21,30 @@ type Step = "pick" | "review" | "done";
 type Sent = { code: string | null; saved: boolean; note?: string; lines: MessageLine[]; total: number; hasUnpriced: boolean };
 
 const FIELD =
-  "w-full min-h-12 rounded-2xl border border-[#C9D6CF] bg-white px-4 text-[16px] text-[#0F1A14] outline-none focus:border-[#0B4D35] focus:ring-4 focus:ring-[#0B4D35]/15";
+  "w-full min-h-12 rounded-[14px] border border-[#B9C8BF] bg-white px-4 text-[16px] text-[#0F1A14] outline-none focus:border-[#0B4D35] focus:ring-4 focus:ring-[#0B4D35]/15";
 
-function Stepper({ qty, onChange, label, disabled }: { qty: number; onChange: (n: number) => void; label: string; disabled?: boolean }) {
-  const btn =
-    "flex size-11 shrink-0 items-center justify-center rounded-full border text-[22px] font-bold leading-none select-none disabled:opacity-40";
+/** An 'Add' button until the item is in the order, then minus, count and plus. */
+function Stepper({ qty, onChange, label }: { qty: number; onChange: (n: number) => void; label: string }) {
+  const btn = "flex size-11 shrink-0 items-center justify-center rounded-full border text-[22px] font-bold leading-none select-none disabled:opacity-40";
   return (
-    <div className="flex w-full shrink-0 items-center justify-between" role="group" aria-label={label}>
-      <button type="button" className={`${btn} border-[#C9D6CF] bg-white text-[#0B4D35]`} onClick={() => onChange(Math.max(0, qty - 1))} disabled={disabled || qty === 0} aria-label={`One less ${label}`}>
-        −
-      </button>
-      <span className="w-8 text-center text-[16px] font-extrabold tabular-nums" aria-live="polite">
-        {qty}
-      </span>
-      <button type="button" className={`${btn} border-[#0B4D35] bg-[#0B4D35] text-white`} onClick={() => onChange(Math.min(SHOP.maxQty, qty + 1))} disabled={disabled || qty >= SHOP.maxQty} aria-label={`One more ${label}`}>
-        +
-      </button>
+    <div className="flex w-full items-center justify-between" role="group" aria-label={label}>
+      {qty === 0 ? (
+        <button type="button" onClick={() => onChange(1)} className="min-h-11 w-full rounded-full border-[1.5px] border-[#0B4D35] bg-white text-[14px] font-extrabold text-[#0B4D35] active:bg-[#E4F1EA]" aria-label={`One more ${label}`}>
+          + Add
+        </button>
+      ) : (
+        <>
+          <button type="button" className={`${btn} border-[#0B4D35] bg-white text-[#0B4D35]`} onClick={() => onChange(qty - 1)} aria-label={`One less ${label}`}>
+            −
+          </button>
+          <span className="min-w-6 text-center text-[16px] font-extrabold tabular-nums" aria-live="polite">
+            {qty}
+          </span>
+          <button type="button" className={`${btn} border-[#0B4D35] bg-[#0B4D35] text-white`} onClick={() => onChange(Math.min(SHOP.maxQty, qty + 1))} disabled={qty >= SHOP.maxQty} aria-label={`One more ${label}`}>
+            +
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -47,62 +55,103 @@ function priceText(p: number | null): string {
 
 type TileProps = { cart: Map<string, number>; setQty: (ref: string, n: number) => void };
 
-const TILE = "flex min-w-0 flex-col rounded-3xl border border-[#E3EAE6] bg-white p-2 shadow-[0_6px_18px_-12px_rgba(11,77,53,0.35)]";
-
 function PriceLine({ price, soldOut }: { price: number | null; soldOut: boolean }) {
-  return <p className={`text-[14px] ${soldOut ? "font-bold text-[#B93A3A]" : "text-[#556259]"}`}>{soldOut ? "Sold out" : priceText(price)}</p>;
+  return <p className={`text-[15px] font-extrabold tabular-nums ${soldOut ? "text-[#B93A3A]" : "text-[#0F1A14]"}`}>{soldOut ? "Sold out" : priceText(price)}</p>;
 }
 
 /**
  * Items without types sit together in a two-column grid. A product with types
- * gets a section of its own below, with its photos and a tile for each type.
+ * gets a card of its own below, with its photos and a row for each type.
  */
 function ProductTiles({ items, cart, setQty }: TileProps & { items: PublicItem[] }) {
   const singles = items.filter((i) => !i.types?.length);
   const typed = items.filter((i) => i.types?.length);
   return (
-    <div className="flex flex-col gap-5 px-4 pt-4">
+    <div className="flex flex-col gap-3 px-3.5 pt-3">
       {singles.length > 0 ? (
-        <ul className="grid grid-cols-2 gap-3">
+        <ul className="grid grid-cols-2 gap-2.5">
           {singles.map((i) => (
-            <li key={i.ref} className={TILE}>
+            <li key={i.ref} className="flex min-w-0 flex-col gap-2 rounded-[20px] border border-[#DCE5E0] bg-white p-2">
               {i.photos?.length ? (
-                <PhotoCarousel photos={i.photos} name={i.name} dim={i.sold_out} className="aspect-square rounded-2xl" />
+                <PhotoCarousel photos={i.photos} name={i.name} dim={i.sold_out} className="aspect-square rounded-[14px]" />
               ) : (
-                <div className="flex aspect-square items-center justify-center rounded-2xl bg-[#E4F1EA] text-[40px] font-extrabold text-[#0B4D35]/60" aria-hidden>
+                <div className="flex aspect-square items-center justify-center rounded-[14px] bg-[#E4F1EA] text-[40px] font-extrabold text-[#0B4D35]/60" aria-hidden>
                   {i.name.charAt(0).toUpperCase()}
                 </div>
               )}
-              <div className="flex-1 px-1 py-2">
-                <p className="line-clamp-2 break-words text-[15px] font-bold leading-snug">{i.name}</p>
+              <div className="flex-1 px-1">
+                <p className="line-clamp-2 break-words text-[14.5px] font-bold leading-snug">{i.name}</p>
                 <PriceLine price={i.price} soldOut={i.sold_out} />
               </div>
-              <Stepper qty={cart.get(i.ref) ?? 0} onChange={(n) => setQty(i.ref, n)} label={i.name} disabled={i.sold_out} />
+              {i.sold_out ? <div className="min-h-11" /> : <Stepper qty={cart.get(i.ref) ?? 0} onChange={(n) => setQty(i.ref, n)} label={i.name} />}
             </li>
           ))}
         </ul>
       ) : null}
       {typed.map((i) => (
-        <section key={i.ref} aria-label={i.name} className="rounded-[28px] bg-[#F3F6F4] p-3">
-          {i.photos?.length ? <PhotoCarousel photos={i.photos} name={i.name} dim={i.sold_out} className="mb-3 aspect-[4/3] rounded-2xl" /> : null}
-          <div className="px-1 pb-2">
-            <h2 className="break-words text-[18px] font-extrabold leading-snug">{i.name}</h2>
-            {i.sold_out ? <p className="text-[13px] font-bold text-[#B93A3A]">Sold out</p> : <p className="text-[13px] text-[#556259]">Choose a type</p>}
+        <section key={i.ref} aria-label={i.name} className="rounded-[20px] border border-[#DCE5E0] bg-white p-3">
+          <div className="flex items-center gap-3 pb-2">
+            {i.photos?.length ? <PhotoCarousel photos={i.photos} name={i.name} dim={i.sold_out} className="size-24 shrink-0 rounded-[14px]" /> : null}
+            <div className="min-w-0">
+              <h2 className="break-words text-[17px] font-extrabold leading-snug">{i.name}</h2>
+              {i.sold_out ? <p className="text-[13px] font-bold text-[#B93A3A]">Sold out</p> : <p className="text-[13px] text-[#556259]">Choose a type</p>}
+            </div>
           </div>
-          <ul className="grid grid-cols-2 gap-2">
+          <ul>
             {i.types!.map((t) => (
-              <li key={t.ref} className={TILE}>
-                <div className="flex-1 px-1 pb-2 pt-1">
-                  <p className="break-words text-[15px] font-bold leading-snug">{t.label}</p>
+              <li key={t.ref} className="flex items-center justify-between gap-3 border-t border-[#DCE5E0] py-2">
+                <div className="min-w-0">
+                  <p className="break-words text-[14.5px] font-bold leading-snug">{t.label}</p>
                   <PriceLine price={t.price} soldOut={t.sold_out} />
                 </div>
-                <Stepper qty={cart.get(t.ref) ?? 0} onChange={(n) => setQty(t.ref, n)} label={`${i.name} ${t.label}`} disabled={t.sold_out} />
+                {t.sold_out ? null : (
+                  <div className="w-[132px] shrink-0">
+                    <Stepper qty={cart.get(t.ref) ?? 0} onChange={(n) => setQty(t.ref, n)} label={`${i.name} ${t.label}`} />
+                  </div>
+                )}
               </li>
             ))}
           </ul>
         </section>
       ))}
     </div>
+  );
+}
+
+const STEPS = ["1 Pick", "2 Your details", "3 Contact and pay"];
+
+/** Where the buyer is: 'at' counts from 1. */
+function Progress({ at }: { at: number }) {
+  return (
+    <ol className="flex gap-1.5 border-b border-[#DCE5E0] bg-white px-4 pb-2.5 pt-3.5" aria-label="Order steps">
+      {STEPS.map((label, i) => (
+        <li key={label} className="flex flex-1 flex-col gap-1 text-[12px] font-extrabold" aria-current={i + 1 === at ? "step" : undefined}>
+          <span className={`h-[5px] rounded-full ${i < at ? "bg-[#0B4D35]" : "bg-[#DCE5E0]"}`} aria-hidden />
+          {label}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The order, line by line, with its total. */
+function LinesCard({ lines, total }: { lines: MessageLine[]; total: number }) {
+  return (
+    <ul className="divide-y divide-[#DCE5E0] rounded-[18px] border border-[#DCE5E0] bg-white px-4">
+      {lines.map((l, i) => (
+        <li key={i} className="flex items-center justify-between gap-3 py-3 text-[15px]">
+          <span className="min-w-0 break-words">
+            <b>{l.quantity}</b> x {l.name}
+            {l.type ? ` (${l.type})` : ""}
+          </span>
+          <span className="shrink-0 font-bold tabular-nums">{l.unit_price == null ? "Ask for price" : formatNaira(l.unit_price * l.quantity)}</span>
+        </li>
+      ))}
+      <li className="flex items-center justify-between py-3 text-[19px] font-extrabold">
+        <span>Total</span>
+        <span className="tabular-nums">{formatNaira(total)}</span>
+      </li>
+    </ul>
   );
 }
 
@@ -233,12 +282,20 @@ export function ShopClient({ slug, shop }: { slug: string; shop: PublicShop }) {
   const waText = sent ? buildWhatsAppMessage({ name: name.trim(), code: sent.code, lines: sent.lines, total: sent.total, hasUnpriced: sent.hasUnpriced }) : "";
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col bg-white pb-28 shadow-[0_0_40px_-12px_rgba(11,77,53,0.25)]">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col bg-[#F3F6F4] pb-28 shadow-[0_0_40px_-12px_rgba(11,77,53,0.25)]">
       <div ref={topRef} />
-      <header className="bg-[#0B4D35] px-5 pb-5 pt-6 text-white">
-        <h1 className="text-[24px] font-extrabold leading-tight tracking-tight">{shop.business_name || "Our shop"}</h1>
-        <p className="mt-1 text-[15px] text-white/85">Pick what you want and send your order.</p>
+      <header className="flex items-center gap-3 bg-[#0B4D35] px-4 pb-4 pt-5 text-white">
+        <div className="flex size-[52px] shrink-0 items-center justify-center rounded-full bg-[#C8F169] text-[24px] font-extrabold text-[#0B4D35]" aria-hidden>
+          {(shop.business_name || "Our shop").charAt(0).toUpperCase()}
+        </div>
+        <div className="min-w-0">
+          <h1 className="break-words text-[22px] font-extrabold leading-tight tracking-tight">{shop.business_name || "Our shop"}</h1>
+          <p className="text-[14px] text-white/90">Pick what you want and send your order.</p>
+        </div>
       </header>
+
+      {step === "review" ? <Progress at={2} /> : null}
+      {step === "done" ? <Progress at={3} /> : null}
 
       {step === "pick" ? <AboutShop shop={shop} /> : null}
 
@@ -250,11 +307,11 @@ export function ShopClient({ slug, shop }: { slug: string; shop: PublicShop }) {
             </p>
           ) : null}
           {items.length > 12 ? (
-            <div className="px-4 pt-4">
+            <div className="px-3.5 pt-3">
               <label className="sr-only" htmlFor="shop-search">
                 Search items
               </label>
-              <input id="shop-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search items" className={FIELD} autoComplete="off" />
+              <input id="shop-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search items" className={`${FIELD} !rounded-full`} autoComplete="off" />
             </div>
           ) : null}
           {items.length === 0 ? (
@@ -277,22 +334,8 @@ export function ShopClient({ slug, shop }: { slug: string; shop: PublicShop }) {
           }}
           noValidate
         >
-          <h2 className="text-[20px] font-extrabold">Review your order</h2>
-          <ul className="divide-y divide-[#E3EAE6] rounded-2xl border border-[#E3EAE6] px-4">
-            {lines.map((l, i) => (
-              <li key={i} className="flex items-center justify-between gap-3 py-2.5 text-[15px]">
-                <span className="min-w-0">
-                  <b>{l.quantity}</b> x {l.name}
-                  {l.type ? ` (${l.type})` : ""}
-                </span>
-                <span className="shrink-0 font-bold tabular-nums">{l.unit_price == null ? "Ask for price" : formatNaira(l.unit_price * l.quantity)}</span>
-              </li>
-            ))}
-            <li className="flex items-center justify-between py-3 text-[17px] font-extrabold">
-              <span>Total</span>
-              <span className="tabular-nums">{formatNaira(total)}</span>
-            </li>
-          </ul>
+          <h2 className="text-[22px] font-extrabold">Review your order</h2>
+          <LinesCard lines={lines} total={total} />
           {hasUnpriced ? <p className="text-[13.5px] text-[#556259]">Some items have no price yet. The shop will tell you what they cost.</p> : null}
 
           <div>
@@ -340,7 +383,7 @@ export function ShopClient({ slug, shop }: { slug: string; shop: PublicShop }) {
               {problem}
             </p>
           ) : null}
-          <button type="submit" disabled={busy} className="min-h-14 rounded-2xl bg-[#0B4D35] text-[17px] font-extrabold text-white disabled:opacity-60">
+          <button type="submit" disabled={busy} className="min-h-14 rounded-full bg-[#0B4D35] text-[17px] font-extrabold text-white disabled:opacity-60">
             {busy ? "Sending…" : "Send order"}
           </button>
           <button type="button" onClick={() => go("pick")} className="min-h-12 text-[15px] font-bold text-[#11674A]">
@@ -350,17 +393,18 @@ export function ShopClient({ slug, shop }: { slug: string; shop: PublicShop }) {
       ) : null}
 
       {step === "done" && sent ? (
-        <section className="flex flex-col gap-4 px-5 pt-6" aria-live="polite">
+        <section className="flex flex-col gap-4 px-4 pt-4" aria-live="polite">
           {sent.saved ? (
-            <>
+            <div className="rounded-[22px] bg-[#0B4D35] p-5 text-center text-white">
               <h2 className="text-[24px] font-extrabold">Order sent</h2>
               {sent.code ? (
-                <p className="text-[16px]">
-                  Your order code is <b className="rounded-lg bg-[#E4F1EA] px-2 py-0.5 font-mono text-[18px] tracking-widest">{sent.code}</b>
+                <p className="mt-1.5 text-[13px]">
+                  Your order code is
+                  <b className="block font-mono text-[34px] leading-tight tracking-[0.18em] text-[#C8F169]">{sent.code}</b>
                 </p>
               ) : null}
-              <p className="text-[15px] text-[#556259]">Now tap the green button to tell {shop.business_name || "the shop"} on WhatsApp. That is how they will reach you.</p>
-            </>
+              <p className="mt-1.5 text-[14px] text-white/90">Now tap the green button to tell {shop.business_name || "the shop"} on WhatsApp. That is how they will reach you.</p>
+            </div>
           ) : (
             <>
               <h2 className="text-[22px] font-extrabold">One more step</h2>
@@ -368,21 +412,7 @@ export function ShopClient({ slug, shop }: { slug: string; shop: PublicShop }) {
             </>
           )}
 
-          <ul className="divide-y divide-[#E3EAE6] rounded-2xl border border-[#E3EAE6] px-4 text-[15px]">
-            {sent.lines.map((l, i) => (
-              <li key={i} className="flex justify-between gap-3 py-2.5">
-                <span>
-                  <b>{l.quantity}</b> x {l.name}
-                  {l.type ? ` (${l.type})` : ""}
-                </span>
-                <span className="font-bold tabular-nums">{l.unit_price == null ? "Ask for price" : formatNaira(l.unit_price * l.quantity)}</span>
-              </li>
-            ))}
-            <li className="flex justify-between py-2.5 font-extrabold">
-              <span>Total</span>
-              <span className="tabular-nums">{formatNaira(sent.total)}</span>
-            </li>
-          </ul>
+          <LinesCard lines={sent.lines} total={sent.total} />
           <p className="text-[13px] text-[#556259]">Prices and availability are confirmed by the shop.</p>
           <PayFlow
             slug={slug}
@@ -403,21 +433,17 @@ export function ShopClient({ slug, shop }: { slug: string; shop: PublicShop }) {
       <ReportShop slug={slug} />
 
       {step === "pick" && count > 0 ? (
-        <div className="fixed inset-x-0 bottom-0 z-10 flex justify-center border-t border-[#E3EAE6] bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
-          <div className="flex w-full max-w-md items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-[13px] font-bold text-[#556259]">
+        <div className="fixed inset-x-0 bottom-0 z-10 flex justify-center px-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <button type="button" onClick={() => go("review")} className="flex min-h-16 w-full max-w-[420px] items-center justify-between gap-3 rounded-full bg-[#0B4D35] py-2 pl-5 pr-2 text-left text-white shadow-[0_10px_30px_-8px_rgba(11,77,53,0.6)]">
+            <span className="min-w-0">
+              <span className="block text-[12.5px] font-bold">
                 {count} item{count === 1 ? "" : "s"}
-              </p>
-              <p className="text-[19px] font-extrabold tabular-nums">
-                {formatNaira(total)}
-                {hasUnpriced ? <span className="text-[13px] font-semibold text-[#556259]"> + some to price</span> : null}
-              </p>
-            </div>
-            <button type="button" onClick={() => go("review")} className="min-h-12 shrink-0 rounded-2xl bg-[#0B4D35] px-6 text-[16px] font-extrabold text-white">
-              Review order
-            </button>
-          </div>
+              </span>
+              <span className="text-[19px] font-extrabold tabular-nums">{formatNaira(total)}</span>
+              {hasUnpriced ? <span className="text-[13px] font-semibold"> + some to price</span> : null}
+            </span>
+            <span className="shrink-0 rounded-full bg-[#C8F169] px-5 py-3 text-[15px] font-extrabold text-[#0B4D35]">Review order</span>
+          </button>
         </div>
       ) : null}
     </main>
