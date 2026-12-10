@@ -4,7 +4,7 @@ import { useState } from "react";
 import { REPORT_REASONS } from "@/lib/shop/config";
 
 const FIELD =
-  "w-full min-h-12 rounded-2xl border border-[#C9D6CF] bg-white px-4 text-[16px] text-[#0F1A14] outline-none focus:border-[#0B4D35] focus:ring-4 focus:ring-[#0B4D35]/15";
+  "w-full min-h-12 rounded-2xl border border-[#4A564E] bg-[#0E1311] px-4 text-[16px] text-white outline-none focus:border-[#C8F169] focus:ring-4 focus:ring-[#C8F169]/20";
 
 /** A small 'Report this shop' form at the bottom of the buyer page. Reports are only stored. */
 export function ReportShop({ slug }: { slug: string }) {
@@ -44,7 +44,7 @@ export function ReportShop({ slug }: { slug: string }) {
   if (!open) {
     return (
       <p className="mt-2 text-center">
-        <button type="button" onClick={() => setOpen(true)} className="min-h-11 px-3 text-[13px] font-bold text-[#556259] underline underline-offset-2">
+        <button type="button" onClick={() => setOpen(true)} className="min-h-11 px-3 text-[13px] font-bold text-[#B6C2BB] underline underline-offset-2">
           Report this shop
         </button>
       </p>
@@ -52,14 +52,14 @@ export function ReportShop({ slug }: { slug: string }) {
   }
   if (state === "sent") {
     return (
-      <p className="mx-5 mt-4 rounded-2xl bg-[#F3F6F4] px-4 py-3 text-center text-[14px] font-semibold text-[#2F3D35]" role="status">
+      <p className="mx-5 mt-4 rounded-2xl bg-[#1A211D] px-4 py-3 text-center text-[14px] font-semibold text-[#F4F7F5]" role="status">
         Thank you. Your report has been saved.
       </p>
     );
   }
   return (
     <form
-      className="mx-5 mt-4 flex flex-col gap-3 rounded-2xl border border-[#E3EAE6] p-4"
+      className="mx-5 mt-4 flex flex-col gap-3 rounded-2xl border border-[#37423B] p-4"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
@@ -79,27 +79,27 @@ export function ReportShop({ slug }: { slug: string }) {
         </select>
       </label>
       <label className="text-[14px] font-bold">
-        What happened? <span className="font-medium text-[#556259]">(optional)</span>
+        What happened? <span className="font-medium text-[#B6C2BB]">(optional)</span>
         <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={3} className={`${FIELD} mt-1 py-3`} />
       </label>
       <label className="text-[14px] font-bold">
-        How can we reach you? <span className="font-medium text-[#556259]">(optional)</span>
+        How can we reach you? <span className="font-medium text-[#B6C2BB]">(optional)</span>
         <input value={contact} onChange={(e) => setContact(e.target.value)} maxLength={80} className={`${FIELD} mt-1`} autoComplete="off" />
       </label>
       <div aria-hidden="true" style={{ position: "absolute", left: "-10000px", width: 1, height: 1, overflow: "hidden" }}>
         <label htmlFor="report-website">Website</label>
         <input id="report-website" name="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
       </div>
-      <p className="text-[12.5px] text-[#556259]">OnRecord does not hold or move money between buyers and shops, so a report cannot get money back. It is saved for us to read.</p>
+      <p className="text-[12.5px] text-[#B6C2BB]">OnRecord does not hold or move money between buyers and shops, so a report cannot get money back. It is saved for us to read.</p>
       {problem ? (
         <p className="rounded-xl bg-[#FFF1D9] px-3 py-2 text-[14px] font-semibold text-[#7A4300]" role="alert">
           {problem}
         </p>
       ) : null}
-      <button type="submit" disabled={busy} className="min-h-12 rounded-2xl bg-[#0B4D35] text-[16px] font-extrabold text-white disabled:opacity-60">
+      <button type="submit" disabled={busy} className="min-h-12 rounded-2xl bg-[#C8F169] text-[16px] font-extrabold text-[#0E1311] disabled:opacity-60">
         {busy ? "Sending…" : "Send report"}
       </button>
-      <button type="button" onClick={() => setOpen(false)} className="min-h-11 text-[14px] font-bold text-[#11674A]">
+      <button type="button" onClick={() => setOpen(false)} className="min-h-11 text-[14px] font-bold text-[#C8F169]">
         Cancel
       </button>
     </form>

@@ -45,7 +45,7 @@ export function PayFlowView(p: PayFlowViewProps) {
   if (!p.hasPay) {
     return (
       <section className="flex flex-col gap-3" aria-label="Payment">
-        <p className="rounded-2xl border border-[#DCE5E0] bg-white px-4 py-3 text-[14.5px] font-semibold text-[#2F3D35]">
+        <p className="rounded-2xl bg-[#1A211D] px-4 py-3 text-[14.5px] font-semibold text-[#F4F7F5]">
           {p.shopName ? `${p.shopName} will` : "The shop will"} send you payment details on WhatsApp.
         </p>
         <a
@@ -63,14 +63,14 @@ export function PayFlowView(p: PayFlowViewProps) {
   }
   return (
     <section className="flex flex-col gap-3" aria-label="Before you pay">
-      <div className="rounded-[20px] border border-[#DCE5E0] bg-white p-4">
-        <h3 className="text-[18px] font-extrabold text-[#0F1A14]">Before you pay</h3>
+      <div className="rounded-[20px] bg-[#1A211D] p-4">
+        <h3 className="text-[18px] font-extrabold text-white">Before you pay</h3>
         <dl className="mt-2 text-[15px]">
-          {p.shopName ? <dd className="font-bold text-[#0F1A14]">{p.shopName}</dd> : null}
-          {p.phoneText ? <dd className="tabular-nums text-[#2F3D35]">{p.phoneText}</dd> : null}
-          {p.area ? <dd className="text-[#2F3D35]">{p.area}</dd> : null}
+          {p.shopName ? <dd className="font-bold text-white">{p.shopName}</dd> : null}
+          {p.phoneText ? <dd className="tabular-nums text-[#F4F7F5]">{p.phoneText}</dd> : null}
+          {p.area ? <dd className="text-[#F4F7F5]">{p.area}</dd> : null}
         </dl>
-        <p className="mt-2 text-[12.5px] text-[#556259]">These details were given by the shop. OnRecord has not checked them.</p>
+        <p className="mt-2 text-[12.5px] text-[#B6C2BB]">These details were given by the shop. OnRecord has not checked them.</p>
         <a
           href={whatsAppLink(p.whatsapp, p.messageText)}
           rel="noopener"
@@ -84,11 +84,11 @@ export function PayFlowView(p: PayFlowViewProps) {
         </p>
       </div>
 
-      {!p.tapped ? <p className="px-1 text-[13.5px] text-[#556259]">The payment details appear here after you tap the WhatsApp button above.</p> : null}
+      {!p.tapped ? <p className="px-1 text-[13.5px] text-[#B6C2BB]">The payment details appear here after you tap the WhatsApp button above.</p> : null}
 
       {p.tapped && p.accounts === null ? (
         <>
-          <button type="button" disabled={p.loading} onClick={p.onReveal} className="min-h-14 rounded-2xl border-2 border-[#0B4D35] bg-white px-4 text-[16px] font-extrabold text-[#0B4D35] disabled:opacity-60">
+          <button type="button" disabled={p.loading} onClick={p.onReveal} className="min-h-14 rounded-2xl border-2 border-[#C8F169] px-4 text-[16px] font-extrabold text-[#C8F169] disabled:opacity-60">
             {p.loading ? "Loading…" : "I have contacted the shop, show payment details"}
           </button>
           {p.failed ? (

@@ -86,7 +86,17 @@ function FullScreen({ photos, name, index, step, onClose }: { photos: string[]; 
   );
 }
 
-export function PhotoCarousel({ photos: all, name, dim, className }: { photos: string[]; name: string; dim?: boolean; /** Shape and spacing. */ className: string }) {
+type CarouselProps = {
+  photos: string[];
+  name: string;
+  dim?: boolean;
+  /** Shape and spacing. */
+  className: string;
+  /** When given, a swipe on the picture goes to the caller instead of changing photo. A tap still opens full screen. */
+  onSwipe?: (by: 1 | -1) => void;
+};
+
+export function PhotoCarousel({ photos: all, name, dim, className, onSwipe }: CarouselProps) {
   const [broken, setBroken] = useState<string[]>([]);
   const photos = all.filter((u) => !broken.includes(u));
   const [at, setAt] = useState(0);
@@ -103,7 +113,7 @@ export function PhotoCarousel({ photos: all, name, dim, className }: { photos: s
     setPausedUntil(Date.now() + PAUSE_AFTER_TOUCH_MS);
     move(by);
   };
-  const swipe = useSwipe(touched, () => setFull(true));
+  const swipe = useSwipe(onSwipe ?? touched, () => setFull(true));
   const empty = n === 0;
 
   useEffect(() => {
@@ -132,7 +142,7 @@ export function PhotoCarousel({ photos: all, name, dim, className }: { photos: s
 
   if (n === 0) return null;
   return (
-    <div ref={box} className={`relative overflow-hidden bg-[#EEF3F0] ${className}`}>
+    <div ref={box} className={`relative overflow-hidden bg-[#26302A] ${className}`}>
       <button
         type="button"
         className="absolute inset-0 touch-pan-y select-none"

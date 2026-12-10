@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0B4D35",
+  themeColor: "#0E1311",
 };
 
 export default function ShopLayout({ children }: Readonly<{ children: React.ReactNode }>) {
