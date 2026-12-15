@@ -5,7 +5,7 @@ import { OrderItems } from "@/components/orders/OrderItems";
 import { ReturnSheet } from "@/components/orders/ReturnSheet";
 import { basketTotal, isPartlyReturned, itemCount, shortageText, stockShortages, summariseLines, type BasketLine } from "@/lib/orders/lines";
 import { focusOnce } from "@/lib/ui/focusOnce";
-import { Check, ClipboardPaste, Landmark, Search, Share2, X } from "lucide-react";
+import { Check, Search, Share2, X } from "lucide-react";
 import { EmptyState, InboxArt } from "@/components/ui/Illustrations";
 import {
   useEffect,
@@ -234,15 +234,11 @@ function NewInquirySheet({
   customers,
   prefill,
   onClose,
-  onPasteChat,
-  onPasteAlert,
 }: {
   skus: Sku[];
   customers: Customer[];
   prefill?: NewOrderPrefill | null;
   onClose: () => void;
-  onPasteChat?: () => void;
-  onPasteAlert?: () => void;
 }) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -354,32 +350,6 @@ function NewInquirySheet({
               <X className="size-5" aria-hidden />
             </button>
           </div>
-          {onPasteChat ? (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onPasteChat();
-              }}
-              className="btn btn-secondary mb-3 w-full !min-h-12"
-            >
-              <ClipboardPaste className="size-5" aria-hidden />
-              Paste a WhatsApp chat
-            </button>
-          ) : null}
-          {onPasteAlert ? (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onPasteAlert();
-              }}
-              className="btn btn-secondary mb-3 w-full !min-h-12"
-            >
-              <Landmark className="size-5" aria-hidden />
-              Paste a bank alert
-            </button>
-          ) : null}
           <p className="mb-4 text-[15px] leading-relaxed text-[#5D6B63]">
             Fill in what you know. This saves the order as <b>Not paid yet</b>.
             Your stock and money stay the same until you tap <b>Mark as sold</b>.
@@ -1038,8 +1008,6 @@ type OrderFilter = "all" | "pending" | "sold";
 
 export function OrderStream({
   onAsk,
-  onPasteChat,
-  onPasteAlert,
   onOpenCustomer,
   newOrderFor,
   onNewOrderConsumed,
@@ -1047,10 +1015,6 @@ export function OrderStream({
   onOpenOrderConsumed,
 }: {
   onAsk?: () => void;
-  /** Opens the old Quick Capture, to turn a pasted WhatsApp chat into an order. */
-  onPasteChat?: () => void;
-  /** Opens the Paste a bank alert screen. */
-  onPasteAlert?: () => void;
   onOpenCustomer: (customerId: string) => void;
   newOrderFor?: NewOrderPrefill | null;
   onNewOrderConsumed?: () => void;
@@ -1246,16 +1210,6 @@ export function OrderStream({
         />
       ) : (
         <>
-          {onPasteAlert && waiting > 0 ? (
-            <button
-              type="button"
-              onClick={onPasteAlert}
-              className="flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-dashed border-[#9FB6A9] px-4 text-[14px] font-extrabold text-[#0B4D35] active:bg-[#E4F1EA]"
-            >
-              <Landmark className="size-[18px]" aria-hidden />
-              Paste a bank alert
-            </button>
-          ) : null}
           <div role="group" aria-label="Which orders" className="flex gap-1 rounded-2xl bg-[#E7EEEA] p-1">
             {chips.map((chip) => (
               <button
@@ -1363,8 +1317,6 @@ export function OrderStream({
           customers={customers}
           prefill={prefill}
           onClose={() => setSheetOpen(false)}
-          onPasteChat={onPasteChat}
-          onPasteAlert={onPasteAlert}
         />
       ) : null}
 

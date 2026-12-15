@@ -11,7 +11,7 @@ const TOUR: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: Inbox,
     title: "Order Stream",
-    text: "Paste or share a WhatsApp chat and it becomes an order. Tap Confirm Sale when the customer pays, and your stock and money update.",
+    text: "Share a WhatsApp chat and it becomes an order. Tap Confirm Sale when the customer pays, and your stock and money update.",
   },
   {
     icon: Warehouse,
