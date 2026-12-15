@@ -74,7 +74,7 @@ export function ShopClient({ slug, shop }: { slug: string; shop: PublicShop }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [nameHint, setNameHint] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
-  const [view, setView] = useState<"stories" | "grid">("stories");
+  const [view, setView] = useState<"stories" | "grid">("grid");
   const [index, setIndex] = useState(0); // the product on screen in the stories
   const [about, setAbout] = useState(false);
   const topRef = useRef<HTMLDivElement>(null);
