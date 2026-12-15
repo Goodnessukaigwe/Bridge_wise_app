@@ -45,7 +45,7 @@ export function saveShopLocal(patch: Partial<ShopLocal>): ShopLocal {
 }
 
 export function shopUrl(slug: string): string {
-  return `${window.location.origin}/s/${slug}`;
+  return `${window.location.origin}/${slug}`;
 }
 
 /** The list and settings as they are on this phone right now, with their fingerprint. */
@@ -122,6 +122,28 @@ export async function fetchShopStatus(): Promise<ShopLocal | null> {
     });
   } catch {
     return null;
+  }
+}
+
+export type NameOutcome = "ok" | "taken" | "bad_name" | "reserved" | "failed";
+
+/** Ask for the link name the vendor typed. "taken" means someone else already has it. */
+export async function chooseShopName(name: string): Promise<NameOutcome> {
+  try {
+    const res = await authFetch("/api/store/name", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    if (res.ok) {
+      const j = (await res.json()) as { slug: string };
+      saveShopLocal({ slug: j.slug });
+      return "ok";
+    }
+    const j = (await res.json().catch(() => ({}))) as { error?: string };
+    return j.error === "taken" || j.error === "bad_name" || j.error === "reserved" ? j.error : "failed";
+  } catch {
+    return "failed";
   }
 }
 

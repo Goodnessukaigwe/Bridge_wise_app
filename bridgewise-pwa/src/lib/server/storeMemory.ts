@@ -166,6 +166,7 @@ export function memoryStore() {
       async rotate(userId, newSlug) {
         const cur = storefronts.get(userId);
         if (!cur) return null;
+        if ([...storefronts.values()].some((x) => x.user_id !== userId && x.slug === newSlug)) throw new Error("db_shop_rotate_23505");
         const t = now();
         const next = { ...cur, slug: newSlug, rotated_at: t, updated_at: t };
         storefronts.set(userId, next);

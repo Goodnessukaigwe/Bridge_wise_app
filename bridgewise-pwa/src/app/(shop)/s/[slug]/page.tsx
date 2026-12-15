@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { ShopClient } from "@/components/shop/ShopClient";
 import { SHOP } from "@/lib/shop/config";
 import { hashIp, publicShop } from "@/lib/server/shopService";
@@ -19,6 +20,8 @@ function NotAvailable() {
 /** The buyer's page. Rendered on the server so the list is there before any script loads. */
 export default async function ShopPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  // Chosen names are lower case and short; a capital letter in one is only how someone typed it.
+  if (slug.length < 31 && slug !== slug.toLowerCase()) redirect(`/${slug.toLowerCase()}`);
   if (!serverReady()) return <NotAvailable />;
   try {
     const store = await getStore();

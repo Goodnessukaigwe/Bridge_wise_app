@@ -15,6 +15,7 @@ import {
   fetchShopStatus,
   loadShopLocal,
   publishShop,
+  chooseShopName,
   rotateShopLink,
   saveShopLocal,
   shopUrl,
@@ -61,6 +62,8 @@ export function ShopLinkScreen({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [confirmNew, setConfirmNew] = useState(false);
   const [changed, setChanged] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  const [nameNote, setNameNote] = useState<string | null>(null);
   const online = typeof navigator === "undefined" ? true : navigator.onLine;
 
   const refresh = useCallback(() => setLocal(loadShopLocal()), []);
@@ -177,6 +180,61 @@ export function ShopLinkScreen({ onClose }: { onClose: () => void }) {
               </div>
               <Qr text={url} size={188} />
               <p className="text-center text-[13px] text-[#556259]">Show this at your stall so people can scan it.</p>
+              <div className="w-full border-t border-[#EEF3F0] pt-3">
+                <label htmlFor="shop-name" className="label">
+                  Choose your own link name
+                </label>
+                <div className="mt-1 flex items-center gap-2">
+                  <span className="shrink-0 text-[13px] font-semibold text-[#556259]">{window.location.host}/</span>
+                  <input
+                    id="shop-name"
+                    value={nameDraft}
+                    onChange={(e) => {
+                      setNameDraft(e.target.value);
+                      setNameNote(null);
+                    }}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    placeholder={local.slug && local.slug.length < 31 ? local.slug : "goodyshop"}
+                    className="field min-w-0 flex-1"
+                  />
+                </div>
+                <p className="hint mt-1">3 to 30 letters, numbers or dashes. Your old link will stop working.</p>
+                {nameNote ? (
+                  <p role="status" className="mt-1 text-[13.5px] font-bold text-[#B93A3A]">
+                    {nameNote}
+                  </p>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={busy || nameDraft.trim().length === 0}
+                  onClick={async () => {
+                    setBusy(true);
+                    const r = await chooseShopName(nameDraft);
+                    setBusy(false);
+                    if (r === "ok") {
+                      setNameDraft("");
+                      setNameNote(null);
+                      setNote("Done. Your new link is ready to share.");
+                      setLocal(loadShopLocal());
+                    } else {
+                      setNameNote(
+                        r === "taken"
+                          ? "That name is already taken. Please choose another name."
+                          : r === "reserved"
+                            ? "You cannot use that name. Please choose another name."
+                            : r === "bad_name"
+                              ? "Use 3 to 30 letters, numbers or dashes, with no spaces."
+                              : "We could not save that name. Check your internet and try again.",
+                      );
+                    }
+                  }}
+                  className="btn btn-primary mt-2 w-full !min-h-12 disabled:opacity-60"
+                >
+                  Use this name
+                </button>
+              </div>
               <button type="button" onClick={() => setConfirmNew(true)} className="min-h-11 text-[14px] font-bold text-[#B93A3A] underline underline-offset-2">
                 Make a new link
               </button>

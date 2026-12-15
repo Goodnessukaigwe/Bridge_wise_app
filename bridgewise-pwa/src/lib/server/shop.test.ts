@@ -6,6 +6,7 @@ import { POST as ackPost } from "@/app/api/store/inbox/ack/route";
 import { GET as meGet } from "@/app/api/store/me/route";
 import { POST as publishPost } from "@/app/api/store/publish/route";
 import { POST as rotatePost } from "@/app/api/store/rotate/route";
+import { POST as namePost } from "@/app/api/store/name/route";
 import { GET as payGet } from "@/app/api/store/[slug]/pay/route";
 import { POST as reportPost } from "@/app/api/store/[slug]/report/route";
 import { setMailerForTests, type Mail } from "@/lib/server/mailer";
@@ -152,6 +153,33 @@ describe("what a buyer can see", () => {
     expect((await getShop(fresh)).status).toBe(200);
     // And a slug that is not even the right shape.
     expect((await getShop("short")).status).toBe(404);
+  });
+});
+
+describe("choosing a link name", () => {
+  const pick = (token: string, name: unknown) =>
+    namePost(new Request("http://x/api/store/name", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ name }) }));
+
+  it("gives the shop its own name, and tells the next person it is taken", async () => {
+    const a = (await publish(tokenA)).json;
+    await publish(tokenB);
+    const res = await pick(tokenA, "GoodyShop");
+    expect(res.status).toBe(200);
+    expect((await res.json()).slug).toBe("goodyshop");
+    expect((await getShop("goodyshop")).status).toBe(200);
+    expect((await getShop(a.slug)).status).toBe(404); // the random link no longer works
+    const taken = await pick(tokenB, "goodyshop");
+    expect(taken.status).toBe(409);
+    expect((await taken.json()).error).toBe("taken");
+    expect((await pick(tokenA, "goodyshop")).status).toBe(200); // keeping your own name is fine
+  });
+
+  it("refuses names that are too short, have spaces, or belong to the app", async () => {
+    await publish(tokenA);
+    expect((await pick(tokenA, "ab")).status).toBe(400);
+    expect((await pick(tokenA, "my shop")).status).toBe(400);
+    expect((await pick(tokenA, "api")).status).toBe(400);
+    expect((await pick(tokenA, "privacy")).status).toBe(400);
   });
 });
 

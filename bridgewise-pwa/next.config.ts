@@ -17,6 +17,8 @@ const withPWA = withPWAInit({
       },
       // The shop list and orders change often and are private to the link: never from a cache.
       { urlPattern: /\/s\/[A-Za-z0-9_-]+/, handler: "NetworkOnly", method: "GET" },
+      // The short shop address, onrecord.shop/yourname.
+      { urlPattern: /^https?:\/\/[^/]+\/(?!privacy|terms|share-target|api|_next)[A-Za-z0-9_-]+\/?(?:\?.*)?$/, handler: "NetworkOnly", method: "GET" },
       { urlPattern: /\/api\/(?:store|push)(?:\/|$)/, handler: "NetworkOnly", method: "GET" },
       { urlPattern: /\/api\/(?:store|push)(?:\/|$)/, handler: "NetworkOnly", method: "POST" },
       // Sign-in and sync must never be answered from a cache.

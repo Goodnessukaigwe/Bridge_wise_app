@@ -176,6 +176,34 @@ export async function publishShop(store: ServerStore, userId: string, input: Pub
   return { ok: true, slug: row.slug, enabled: row.enabled, updated_at: row.updated_at };
 }
 
+/** Names that would clash with a page of the app, or that look official. */
+const RESERVED = new Set([
+  "api", "s", "privacy", "terms", "share-target", "admin", "support", "help", "login", "signup", "app", "shop", "store",
+  "onrecord", "bridgewise", "www", "mail", "static", "assets", "icons", "fonts", "manifest", "sw", "workbox", "favicon",
+]);
+
+export type NameResult = { ok: true; slug: string } | { ok: false; error: "bad_name" | "reserved" | "taken" | "no_link" };
+
+/** The shop's own link name, such as goodyshop. 3 to 30 letters, numbers or single dashes. Not case sensitive. */
+export async function setShopName(store: ServerStore, userId: string, raw: unknown): Promise<NameResult> {
+  if (typeof raw !== "string") return { ok: false, error: "bad_name" };
+  const name = raw.trim().toLowerCase();
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) || name.length < 3 || name.length > 30) return { ok: false, error: "bad_name" };
+  if (RESERVED.has(name)) return { ok: false, error: "reserved" };
+  const mine = await store.shop.get(userId);
+  if (!mine) return { ok: false, error: "no_link" };
+  if (mine.slug === name) return { ok: true, slug: name };
+  if (await store.shop.bySlug(name)) return { ok: false, error: "taken" };
+  try {
+    const row = await store.shop.rotate(userId, name);
+    return row ? { ok: true, slug: row.slug } : { ok: false, error: "no_link" };
+  } catch (e) {
+    // Someone took it between the check and the save: the database refuses a second copy.
+    if (e instanceof Error && /_23505$/.test(e.message)) return { ok: false, error: "taken" };
+    throw e;
+  }
+}
+
 export async function rotateSlug(store: ServerStore, userId: string): Promise<{ slug: string } | null> {
   const row = await store.shop.rotate(userId, newSlug());
   return row ? { slug: row.slug } : null;
@@ -199,7 +227,7 @@ export async function shopStatus(store: ServerStore, userId: string) {
 
 // ── The public view (buyer) ──────────────────────────────────────────────────
 
-const SLUG_OK = /^[A-Za-z0-9_-]{24,64}$/;
+const SLUG_OK = /^[A-Za-z0-9_-]{3,64}$/;
 
 function toPublic(items: StoredItem[]): PublicItem[] {
   return items.map((i) => ({
