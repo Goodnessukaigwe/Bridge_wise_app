@@ -39,7 +39,7 @@ async function sell(day: string, skuId: string, qty: number, who = "Ada", at?: n
   });
   await confirmOnOrderDay(o.order_id);
   if (at !== undefined) {
-    const e = (await db.ledger_entries.toArray()).find((x) => x.ref_order_id === o.order_id)!;
+    const e = (await db.ledger_entries.toArray()).find((x) => x.ref_order_id === o.order_id && x.entry_type === "SALE")!;
     await db.ledger_entries.update(e.txn_id, { created_at: at });
   }
   return o;

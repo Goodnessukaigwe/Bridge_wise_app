@@ -4,6 +4,8 @@ import { ArrowLeft, ChevronDown, MessageCircle, Plus, Send } from "lucide-react"
 import { useEffect, useMemo, useState } from "react";
 import { Avatar } from "@/components/customers/CustomerRow";
 import { ReceiptSheet } from "@/components/orders/ReceiptSheet";
+import { PayBadge } from "@/components/payments/PayBadge";
+import { usePayBook } from "@/lib/payments/hooks";
 import { EmptyState, InboxArt } from "@/components/ui/Illustrations";
 import { PhoneField } from "@/components/ui/PhoneField";
 import { CountUp } from "@/components/ui/CountUp";
@@ -50,6 +52,7 @@ export function CustomerPage({
 }) {
   const customers = useCustomers();
   const orders = useOrders();
+  const book = usePayBook();
   const [entered, setEntered] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -78,6 +81,10 @@ export function CustomerPage({
   const spent = mine
     .filter((o) => o.status === "CONFIRMED_SALE" && o.ledger_committed)
     .reduce((s, o) => s + (gross(o) ?? 0), 0);
+  // What this customer still owes on sold orders (undone and returned ones owe nothing).
+  const owes = mine
+    .filter((o) => o.status === "CONFIRMED_SALE" && o.ledger_committed)
+    .reduce((n, o) => n + book.stateOf(o).balance, 0);
   const last = mine[0]?.date_key ?? null;
   const phone = customer?.phone ?? "";
   const shown = formatPhoneDisplay(phone);
@@ -140,6 +147,13 @@ export function CustomerPage({
                   </button>
                 </div>
               </div>
+
+              {owes > 0 ? (
+                <div className="mt-3 rounded-2xl bg-[#DCEBFB] px-4 py-3 text-[#1D4E89]" role="status">
+                  <p className="text-[12.5px] font-bold">Still owes you</p>
+                  <p className="amount text-[22px] font-extrabold leading-tight">{naira(owes)}</p>
+                </div>
+              ) : null}
 
               <div className="mt-3 grid grid-cols-3 gap-2.5">
                 <div className="card px-3 py-3">
@@ -214,6 +228,7 @@ export function CustomerPage({
                                 {gross(o) !== null ? naira(gross(o) ?? 0) : "Price not set"}
                               </span>
                               <span className={`pill ${st.cls}`}>{st.label}</span>
+                              {o.status === "CONFIRMED_SALE" && o.ledger_committed ? <PayBadge state={book.stateOf(o)} small /> : null}
                             </span>
                           </span>
                           <ChevronDown

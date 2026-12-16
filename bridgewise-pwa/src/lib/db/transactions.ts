@@ -1,9 +1,9 @@
 import { keptQty, lineKey, newLineId, returnableQty, sameProduct } from "@/lib/orders/lines";
 import { matchParsedLines } from "@/lib/ai/skuMatch";
 import type {
+  LedgerEntry,
   CaptureMethod,
   IntentClassification,
-  LedgerEntryType,
   Order,
   OrderLine,
   OrderStatus,
@@ -19,6 +19,10 @@ import {
 } from "@/lib/ai/identity";
 import { upsertCustomer } from "@/lib/db/customers";
 import { retryOnAbort } from "@/lib/db/retry";
+import { nextLedgerSeq, recalculateDailyPocketStatement } from "@/lib/db/ledgerCore";
+import { checkRefund, loadOrderPay, PAYMENT_TABLES, recordPaymentInTx, refundInTx, writePaymentLedger } from "@/lib/db/payments";
+import { allocateReceived, orderMoney, paidOf, receivedDelta } from "@/lib/payments/model";
+export { recalculateDailyPocketStatement };
 import {
   effectiveLowStockThreshold,
   isActive,
@@ -34,7 +38,6 @@ import {
 } from "@/lib/stock/model";
 import {
   db,
-  type BridgeWiseDB,
   nextOrderId,
   nextTxnId,
   todayDateKey,
@@ -107,7 +110,9 @@ export type CancelOrderResult =
       ok: true;
       outcome: "noop";
       reason: "missing_order" | "not_pending" | "already_committed";
-    };
+    }
+  /** The refund typed was not a whole number from 0 up to what was paid. */
+  | { ok: false; outcome: "aborted"; reason: "bad_refund" };
 
 export type ReturnOrderResult =
   | { ok: true; outcome: "refunded"; order_id: string }
@@ -121,7 +126,7 @@ export type ReturnOrderResult =
   | {
       ok: false;
       outcome: "aborted";
-      reason: "missing_sku" | "bad_quantity";
+      reason: "missing_sku" | "bad_quantity" | "bad_refund";
       sku_id?: string;
     };
 
@@ -169,7 +174,7 @@ export function orderCreatedAt(order: Pick<Order, "date_key" | "created_at">): n
 export async function expireStalePendingOrders(
   now = Date.now(),
 ): Promise<number> {
-  return db.transaction("rw", db.orders, async () => {
+  return db.transaction("rw", [db.orders, db.payments], async () => {
     const pending = await db.orders
       .where("status")
       .equals("PENDING_INQUIRY")
@@ -179,6 +184,8 @@ export async function expireStalePendingOrders(
     let expired = 0;
     for (const order of pending) {
       if (now - orderCreatedAt(order) <= PENDING_TTL_MS) continue;
+      // An order that holds a deposit is never dropped quietly: the money has to be given back or the sale made.
+      if (paidOf(await db.payments.where("order_id").equals(order.order_id).toArray()) !== 0) continue;
       await db.orders.update(order.order_id, { status: "EXPIRED" });
       expired += 1;
     }
@@ -237,70 +244,6 @@ export type { CreateSkuInput, CreateProductInput, UpdateSkuInput } from "@/lib/d
 async function nextOrderSeq(dateKey: string): Promise<number> {
   const rows = await db.orders.where("date_key").equals(dateKey).toArray();
   return rows.reduce((max, row) => Math.max(max, row.seq), 0) + 1;
-}
-
-async function nextLedgerSeq(
-  dateKey: string,
-  type: LedgerEntryType,
-): Promise<number> {
-  const rows = await db.ledger_entries
-    .where("date_key")
-    .equals(dateKey)
-    .filter((entry) => entry.entry_type === type)
-    .toArray();
-  let max = 0;
-  for (const row of rows) {
-    const parts = row.txn_id.split("_");
-    const parsed = Number(parts[parts.length - 1]);
-    if (Number.isFinite(parsed)) max = Math.max(max, parsed);
-  }
-  return max + 1;
-}
-
-/**
- * Sum SALE / EXPENSE / RESTOCK / RETURN for the day into the pocket buckets.
- * RESTOCK cash-out joins `total_expenses` (goods bought); it is never a SALE.
- * `net_profit = sales − protected_capital − total_expenses`.
- */
-export async function recalculateDailyPocketStatement(
-  dateKey: string,
-  database: BridgeWiseDB = db,
-): Promise<void> {
-  const entries = await database.ledger_entries
-    .where("date_key")
-    .equals(dateKey)
-    .toArray();
-
-  let total_sales = 0;
-  let total_expenses = 0;
-  let protected_capital = 0;
-
-  for (const entry of entries) {
-    switch (entry.entry_type) {
-      case "SALE":
-        total_sales += entry.gross_amount;
-        protected_capital += entry.capital_portion;
-        break;
-      case "EXPENSE":
-        total_expenses += entry.gross_amount;
-        break;
-      case "RETURN":
-        total_sales -= entry.gross_amount;
-        protected_capital -= entry.capital_portion;
-        break;
-      case "RESTOCK":
-        total_expenses += entry.gross_amount;
-        break;
-    }
-  }
-
-  await database.daily_statements.put({
-    date_key: dateKey,
-    total_sales,
-    total_expenses,
-    protected_capital,
-    net_profit: total_sales - protected_capital - total_expenses,
-  });
 }
 
 export type CommitExpenseInput = {
@@ -811,6 +754,18 @@ async function confirmInTx(orderId: string, saleDay: string): Promise<CommitOrde
     items: order.items.map((l, i) => ({ ...l, stock_taken: takesStock[i] })),
   });
 
+  // A deposit taken before the sale counts as received from now on, capital first.
+  const deposit = paidOf(await db.payments.where("order_id").equals(order.order_id).toArray());
+  if (deposit > 0) {
+    await writePaymentLedger({
+      order_id: order.order_id,
+      date_key: saleDay,
+      amount: 0,
+      moved: allocateReceived(deposit, capital, gross - capital),
+      note: "Deposit counted as received",
+    });
+  }
+
   await recalculateDailyPocketStatement(saleDay);
 
   return { ok: true, outcome: "committed", order_id: order.order_id };
@@ -825,7 +780,7 @@ export async function commitConfirmedOrder(
   try {
     return await retryOnAbort(() => db.transaction(
       "rw",
-      [db.orders, db.inventory, db.ledger_entries, db.daily_statements],
+      [db.orders, db.inventory, db.ledger_entries, db.daily_statements, db.payments],
       () => confirmInTx(orderId, saleDay),
     ));
   } catch (error) {
@@ -854,24 +809,114 @@ function asConfirmAborted(error: unknown): ConfirmAbortedError | null {
   return null;
 }
 
-/** Status only. Pending + uncommitted → CANCELLED. No stock or ledger writes. */
+/**
+ * Pending + uncommitted → CANCELLED. No stock or ledger sale rows. If the order holds
+ * a deposit, it is given back: `refund` is how much (0 to what was paid; it defaults
+ * to everything paid), written as a negative payment so no money goes unaccounted for.
+ */
 export async function cancelOrArchiveOrder(
   orderId: string,
+  opts: { refund?: number; date_key?: string } = {},
 ): Promise<CancelOrderResult> {
-  return db.transaction("rw", db.orders, async () => {
-    const order = await db.orders.get(orderId);
-    if (!order) {
+  const day = opts.date_key ?? todayDateKey();
+  return db.transaction("rw", PAYMENT_TABLES(), async (): Promise<CancelOrderResult> => {
+    const state = await loadOrderPay(orderId);
+    if (!state) {
       return { ok: true, outcome: "noop", reason: "missing_order" };
     }
+    const order = state.order;
     if (order.ledger_committed) {
       return { ok: true, outcome: "noop", reason: "already_committed" };
     }
     if (order.status !== "PENDING_INQUIRY") {
       return { ok: true, outcome: "noop", reason: "not_pending" };
     }
+    const refund = checkRefund(opts.refund, state.paid);
+    if (!refund.ok) return { ok: false, outcome: "aborted", reason: "bad_refund" };
     await db.orders.update(order.order_id, { status: "CANCELLED" });
+    if (refund.amount > 0) {
+      await refundInTx({ order, paid: state.paid, refund: refund.amount, day, moved: { capital: 0, profit: 0 }, note: "Order cancelled, money given back" });
+    }
     return { ok: true, outcome: "cancelled", order_id: order.order_id };
   });
+}
+
+type ReturnPlan =
+  | { ok: true; take: Map<number, number>; completes: boolean; gross: number; capital: number; earlierCount: number }
+  | { ok: false; reason: "bad_quantity" | "already_refunded" };
+
+/** What a return would hand back, without changing anything. */
+function planReturn(order: Order, entries: LedgerEntry[], lines?: Array<{ index: number; quantity: number }>): ReturnPlan {
+  // What goes back: every line's remaining units, or just the chosen lines and quantities.
+  const take = new Map<number, number>();
+  if (lines) {
+    for (const l of lines) {
+      const line = order.items[l.index];
+      if (!line || !Number.isInteger(l.quantity) || l.quantity < 1 || l.quantity > returnableQty(line)) {
+        return { ok: false, reason: "bad_quantity" };
+      }
+      take.set(l.index, (take.get(l.index) ?? 0) + l.quantity);
+    }
+    for (const [i, q] of take) {
+      if (q > returnableQty(order.items[i])) return { ok: false, reason: "bad_quantity" };
+    }
+  } else {
+    order.items.forEach((line, i) => {
+      const q = returnableQty(line);
+      if (q > 0) take.set(i, q);
+    });
+  }
+  // An order with only a typed total (no lines) is returned whole; there is nothing to pick.
+  if (take.size === 0 && (order.items.length > 0 || lines)) {
+    return { ok: false, reason: "already_refunded" };
+  }
+  const completes = order.items.every((line, i) => returnableQty(line) - (take.get(i) ?? 0) === 0);
+
+  // Reverse what the sale itself booked (it may have used a typed total), less anything already returned.
+  const sale = entries.find((e) => e.entry_type === "SALE");
+  const saleGross = sale?.gross_amount ?? orderAmount(order) ?? 0;
+  const saleCapital = sale?.capital_portion ?? orderCost(order);
+  const earlier = entries.filter((e) => e.entry_type === "RETURN");
+  const gross0 = earlier.reduce((n, e) => n + e.gross_amount, 0);
+  const capital0 = earlier.reduce((n, e) => n + e.capital_portion, 0);
+
+  let gross: number;
+  let capital: number;
+  if (completes) {
+    gross = Math.max(0, saleGross - gross0);
+    capital = Math.max(0, saleCapital - capital0);
+  } else {
+    // The money for a share of the sale: each line's share of the total, by its value (or by quantity if no line has a price).
+    const values = order.items.map((l) => lineValue(l) ?? 0);
+    const all = values.reduce((n, v) => n + v, 0);
+    let share = 0;
+    let cost = 0;
+    for (const [i, q] of take) {
+      const line = order.items[i];
+      const whole = safeQty(line.quantity);
+      share += all > 0 ? (values[i] * q) / whole / all : q / order.items.reduce((n, l) => n + safeQty(l.quantity), 0);
+      cost += isMoney(line.unit_cost_price) ? line.unit_cost_price * q : 0;
+    }
+    gross = Math.round(saleGross * share * 100) / 100;
+    capital = Math.round(cost * 100) / 100;
+  }
+  return { ok: true, take, completes, gross, capital, earlierCount: earlier.length };
+}
+
+/**
+ * What the vendor is asked to refund when taking a return: the money paid that is now
+ * more than the sale is worth. A whole return suggests everything paid. Changes nothing.
+ */
+export async function suggestedReturnRefund(
+  orderId: string,
+  lines?: Array<{ index: number; quantity: number }>,
+): Promise<{ paid: number; refund: number } | null> {
+  const state = await loadOrderPay(orderId);
+  if (!state || !state.committed) return null;
+  const plan = planReturn(state.order, state.ledger, lines);
+  if (!plan.ok) return null;
+  const left = Math.max(0, (state.money.total ?? 0) - plan.gross);
+  return { paid: state.paid, refund: Math.max(0, Math.floor(state.paid - left)) };
 }
 
 /**
@@ -883,21 +928,26 @@ export async function cancelOrArchiveOrder(
  * with each line's `returned_qty`, until everything has been given back, and
  * then it becomes REFUNDED. Nothing is returned twice: a line can only go back
  * as many times as it was sold.
+ *
+ * Money paid for the order is given back as a refund (a negative payment).
+ * `refund` is the amount: 0 up to what was paid, defaulting to what is now
+ * more than the sale is worth. The pocket gives back only what was received.
  */
 export async function processReturn(
   orderId: string,
   /** The day the money goes back (today by default), and which lines to return. Leave `lines` out for all. */
-  opts: { date_key?: string; lines?: Array<{ index: number; quantity: number }> } = {},
+  opts: { date_key?: string; lines?: Array<{ index: number; quantity: number }>; refund?: number } = {},
 ): Promise<ReturnOrderResult> {
   const returnDay = opts.date_key ?? todayDateKey();
   return db.transaction(
     "rw",
-    [db.orders, db.inventory, db.ledger_entries, db.daily_statements],
-    async () => {
-      const order = await db.orders.get(orderId);
-      if (!order) {
+    [db.orders, db.inventory, db.ledger_entries, db.daily_statements, db.payments],
+    async (): Promise<ReturnOrderResult> => {
+      const state = await loadOrderPay(orderId);
+      if (!state) {
         return { ok: true, outcome: "noop", reason: "missing_order" };
       }
+      const order = state.order;
       if (order.status === "REFUNDED") {
         return { ok: true, outcome: "noop", reason: "already_refunded" };
       }
@@ -905,60 +955,19 @@ export async function processReturn(
         return { ok: true, outcome: "noop", reason: "not_committed" };
       }
 
-      // What goes back: every line's remaining units, or just the chosen lines and quantities.
-      const take = new Map<number, number>();
-      if (opts.lines) {
-        for (const l of opts.lines) {
-          const line = order.items[l.index];
-          if (!line || !Number.isInteger(l.quantity) || l.quantity < 1 || l.quantity > returnableQty(line)) {
-            return { ok: false, outcome: "aborted", reason: "bad_quantity" };
-          }
-          take.set(l.index, (take.get(l.index) ?? 0) + l.quantity);
-        }
-        for (const [i, q] of take) {
-          if (q > returnableQty(order.items[i])) return { ok: false, outcome: "aborted", reason: "bad_quantity" };
-        }
-      } else {
-        order.items.forEach((line, i) => {
-          const q = returnableQty(line);
-          if (q > 0) take.set(i, q);
-        });
+      const plan = planReturn(order, state.ledger, opts.lines);
+      if (!plan.ok) {
+        return plan.reason === "bad_quantity"
+          ? { ok: false, outcome: "aborted", reason: "bad_quantity" }
+          : { ok: true, outcome: "noop", reason: "already_refunded" };
       }
-      // An order with only a typed total (no lines) is returned whole; there is nothing to pick.
-      if (take.size === 0 && (order.items.length > 0 || opts.lines)) {
-        return { ok: true, outcome: "noop", reason: "already_refunded" };
-      }
-      const completes = order.items.every((line, i) => returnableQty(line) - (take.get(i) ?? 0) === 0);
+      const { take, completes, gross, capital } = plan;
 
-      // Reverse what the sale itself booked (it may have used a typed total), less anything already returned.
-      const entries = await db.ledger_entries.where("ref_order_id").equals(order.order_id).toArray();
-      const sale = entries.find((e) => e.entry_type === "SALE");
-      const saleGross = sale?.gross_amount ?? orderAmount(order) ?? 0;
-      const saleCapital = sale?.capital_portion ?? orderCost(order);
-      const earlier = entries.filter((e) => e.entry_type === "RETURN");
-      const gross0 = earlier.reduce((n, e) => n + e.gross_amount, 0);
-      const capital0 = earlier.reduce((n, e) => n + e.capital_portion, 0);
-
-      let gross: number;
-      let capital: number;
-      if (completes) {
-        gross = Math.max(0, saleGross - gross0);
-        capital = Math.max(0, saleCapital - capital0);
-      } else {
-        // The money for a share of the sale: each line's share of the total, by its value (or by quantity if no line has a price).
-        const values = order.items.map((l) => lineValue(l) ?? 0);
-        const all = values.reduce((n, v) => n + v, 0);
-        let share = 0;
-        let cost = 0;
-        for (const [i, q] of take) {
-          const line = order.items[i];
-          const whole = safeQty(line.quantity);
-          share += all > 0 ? (values[i] * q) / whole / all : q / order.items.reduce((n, l) => n + safeQty(l.quantity), 0);
-          cost += isMoney(line.unit_cost_price) ? line.unit_cost_price * q : 0;
-        }
-        gross = Math.round(saleGross * share * 100) / 100;
-        capital = Math.round(cost * 100) / 100;
-      }
+      // The refund the vendor chose, checked before anything is written.
+      const left = Math.max(0, (state.money.total ?? 0) - gross);
+      const defaultRefund = Math.max(0, Math.floor(state.paid - left));
+      const refund = checkRefund(opts.refund ?? defaultRefund, state.paid);
+      if (!refund.ok) return { ok: false, outcome: "aborted", reason: "bad_refund" };
 
       const restore = new Map<string, { sku: Sku & { stock_qty: number }; quantity: number }>();
       for (const [i, q] of take) {
@@ -984,7 +993,7 @@ export async function processReturn(
       }
 
       const txnSeq = await nextLedgerSeq(returnDay, "RETURN");
-      await db.ledger_entries.add({
+      const returnRow: LedgerEntry = {
         txn_id: nextTxnId(returnDay, "RETURN", txnSeq),
         date_key: returnDay,
         ref_order_id: order.order_id,
@@ -992,13 +1001,29 @@ export async function processReturn(
         gross_amount: gross,
         capital_portion: capital,
         net_profit_portion: gross - capital,
-        ...(completes && earlier.length === 0 ? {} : { note: completes ? "Last part returned" : "Part return" }),
+        ...(completes && plan.earlierCount === 0 ? {} : { note: completes ? "Last part returned" : "Part return" }),
         created_at: Date.now(),
-      });
+      };
+      await db.ledger_entries.add(returnRow);
 
       await db.orders.update(order.order_id, {
         status: completes ? "REFUNDED" : "CONFIRMED_SALE",
         items: order.items.map((l, i) => (take.has(i) ? { ...l, returned_qty: (l.returned_qty ?? 0) + (take.get(i) ?? 0) } : l)),
+      });
+
+      // What the pocket gives back: only money that was actually received, capital first.
+      const after = orderMoney({ ...order }, [...state.ledger, returnRow]);
+      const moved = receivedDelta(
+        { paid: state.paid, capital: state.money.capital, profit: state.money.profit },
+        { paid: state.paid - refund.amount, capital: after.capital, profit: after.profit },
+      );
+      await refundInTx({
+        order,
+        paid: state.paid,
+        refund: refund.amount,
+        day: returnDay,
+        moved,
+        note: completes ? "Returned, money given back" : "Part return, money given back",
       });
       await recalculateDailyPocketStatement(returnDay);
 
@@ -1043,7 +1068,7 @@ export async function recordQuickSale(
 
   try {
     return await retryOnAbort(() =>
-      db.transaction("rw", [db.orders, db.inventory, db.ledger_entries, db.daily_statements], async (): Promise<QuickSaleResult> => {
+      db.transaction("rw", [db.orders, db.inventory, db.ledger_entries, db.daily_statements, db.payments], async (): Promise<QuickSaleResult> => {
         if (opts.key) {
           const again = await db.orders.filter((o) => o.quick_key === opts.key).first();
           if (again) return { ok: true, order_id: again.order_id, created: false, total: orderAmount(again) ?? 0 };
@@ -1086,6 +1111,23 @@ export async function recordQuickSale(
         const r = await confirmInTx(order.order_id, dateKey);
         // confirmInTx throws on any refusal, which rolls the whole sale back.
         if (!(r.ok && r.outcome === "committed")) throw new Error("quick_sale_not_committed");
+        // The customer pays on the spot: the whole amount is received now, in cash.
+        const total = orderAmount(order) ?? 0;
+        if (total > 0) {
+          const state = await loadOrderPay(order.order_id);
+          if (state) {
+            await recordPaymentInTx({
+              order: state.order,
+              paidBefore: state.paid,
+              money: state.money,
+              committed: state.committed,
+              amount: Math.round(total),
+              method: "cash",
+              paid_at: dateKey,
+              source: "manual",
+            });
+          }
+        }
         return { ok: true, order_id: order.order_id, created: true, total: orderAmount(order) ?? 0 };
       }),
     );
@@ -1142,11 +1184,15 @@ export type DeleteOrdersResult =
 export async function deleteOrders(
   orderIds: string[],
 ): Promise<DeleteOrdersResult> {
-  return db.transaction("rw", db.orders, async () => {
+  return db.transaction("rw", [db.orders, db.payments], async () => {
     const rows = await db.orders.bulkGet(orderIds);
     for (const row of rows) {
       if (!row) continue;
       if (PROTECTED_STATUSES.has(row.status)) {
+        return { ok: false, reason: "protected_rows" };
+      }
+      // An order that holds money is not deleted: give the money back first.
+      if (paidOf(await db.payments.where("order_id").equals(row.order_id).toArray()) !== 0) {
         return { ok: false, reason: "protected_rows" };
       }
     }

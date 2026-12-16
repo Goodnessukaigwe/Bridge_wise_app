@@ -18,6 +18,7 @@ const TABLE: Record<SyncStore, string> = {
   orders: "sync_orders",
   inventory: "sync_inventory",
   ledger_entries: "sync_ledger_entries",
+  payments: "sync_payments",
   customers: "sync_customers",
   business: "sync_business",
 };

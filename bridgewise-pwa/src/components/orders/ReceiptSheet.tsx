@@ -7,6 +7,7 @@ import { BusinessForm } from "@/components/shell/BusinessSheet";
 import { loadBusiness, type Business } from "@/lib/business";
 import { db } from "@/lib/db/dexie";
 import { receiptShareText } from "@/lib/receipt/helpers";
+import { livePayments, orderPayState } from "@/lib/payments/model";
 import { orderAmount } from "@/lib/stock/model";
 import { formatPhoneDisplay, normalisePhone, openLink, whatsappUrl } from "@/lib/whatsapp";
 import type { Order } from "@/types/bridgewise";
@@ -76,11 +77,26 @@ export function ReceiptSheet({
           .filter((e) => e.entry_type === "SALE")
           .first();
         const { buildReceiptPdf } = await import("@/lib/receipt/pdf");
+        const ledger = await db.ledger_entries.where("ref_order_id").equals(order.order_id).toArray();
+        const payments = await db.payments.where("order_id").equals(order.order_id).toArray();
+        const state = orderPayState(order, ledger, payments);
         const out = await buildReceiptPdf({
           order,
           business,
           customerPhone: phone ? formatPhoneDisplay(phone) : undefined,
           paidAt: sale?.created_at ?? order.created_at,
+          pay: {
+            paid: state.paid,
+            balance: state.balance,
+            lines: livePayments(payments)
+              .filter((p) => p.amount > 0)
+              .sort((a, b) => a.created_at - b.created_at)
+              .map((p) => ({
+                when: new Date(`${p.paid_at}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
+                method: p.method === "cash" ? "Cash" : p.method === "transfer" ? "Transfer" : "Other",
+                amount: p.amount,
+              })),
+          },
         });
         if (!cancelled) setFile(out.file);
       } catch {

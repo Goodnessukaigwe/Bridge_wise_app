@@ -1,6 +1,7 @@
 import type { BridgeWiseDB, BusinessProfile } from "@/lib/db/dexie";
 import { nextOrderId, nextTxnId } from "@/lib/db/dexie";
 import { recalculateDailyPocketStatement } from "@/lib/db/transactions";
+import { paymentIdFor } from "@/lib/db/payments";
 import { deviceId } from "@/lib/device";
 import { incomingWins, unionPendingLines, type MergeSide } from "@/lib/sync/merge";
 import {
@@ -25,6 +26,8 @@ import type { LedgerEntryType, Order } from "@/types/bridgewise";
  * flag stock problems. Business logic is never called from here: cloud rows
  * are written as they are, in transactions marked so they are not sent back.
  */
+type CollidingStore = "orders" | "ledger_entries" | "payments";
+
 export interface SyncTransport {
   push(deviceId: string, changes: PushChange[]): Promise<PushResult[]>;
   pull(store: SyncStore, cursor: string | null): Promise<PullResponse>;
@@ -189,7 +192,7 @@ export async function applyRows(
       // Two phones made the same order / ledger number: renumber ours first.
       if (
         local &&
-        (s === "orders" || s === "ledger_entries") &&
+        (s === "orders" || s === "ledger_entries" || s === "payments") &&
         local._sync?.origin &&
         originOf(row) &&
         local._sync.origin !== originOf(row)
@@ -273,9 +276,9 @@ async function freeOrderSeq(db: BridgeWiseDB, order: Order): Promise<{ id: strin
  * is dropped here without a tombstone: on the server it belongs to the other
  * phone's record, which arrives with the next pull.
  */
-export async function renumber(db: BridgeWiseDB, s: "orders" | "ledger_entries", oldId: string): Promise<string | null> {
+export async function renumber(db: BridgeWiseDB, s: CollidingStore, oldId: string): Promise<string | null> {
   const dev = deviceId();
-  return db.transaction("rw", [db.orders, db.ledger_entries, db.sync_outbox], async (tx) => {
+  return db.transaction("rw", [db.orders, db.ledger_entries, db.payments, db.sync_outbox], async (tx) => {
     markRemote(tx);
     if (s === "orders") {
       const order = await db.orders.get(oldId);
@@ -296,6 +299,20 @@ export async function renumber(db: BridgeWiseDB, s: "orders" | "ledger_entries",
         await db.ledger_entries.put({ ...e, ref_order_id: id, _sync: { v, origin, dev } });
         await db.sync_outbox.put(outboxEntry("ledger_entries", e.txn_id, "put", origin, v));
       }
+      return id;
+    }
+    if (s === "payments") {
+      const pay = await db.payments.get(oldId);
+      if (!pay) return null;
+      const sameDay = await db.payments.where("paid_at").equals(pay.paid_at).toArray();
+      let seq = sameDay.reduce((m, p) => Math.max(m, Number(p.id.split("_").pop()) || 0), 0) + 1;
+      let id = paymentIdFor(pay.paid_at, seq);
+      while (await db.payments.get(id)) id = paymentIdFor(pay.paid_at, ++seq);
+      const meta: SyncMeta = { v: 1, origin: newOrigin(dev), dev };
+      await db.payments.add({ ...pay, id, _sync: meta });
+      await db.payments.delete(oldId);
+      await db.sync_outbox.delete(`payments:${oldId}`);
+      await db.sync_outbox.put(outboxEntry("payments", id, "put", meta.origin, meta.v));
       return id;
     }
     const entry = await db.ledger_entries.get(oldId);
@@ -344,12 +361,12 @@ export async function syncOnce(ctx: SyncContext): Promise<SyncSummary> {
     summary.pulled += acc.changed;
     if (acc.business) business = acc.business;
 
-    const toRenumber = new Map<string, "orders" | "ledger_entries">();
+    const toRenumber = new Map<string, CollidingStore>();
     for (const c of collisions) {
-      if (c.store === "orders" || c.store === "ledger_entries") toRenumber.set(`${c.store}:${c.id}`, c.store);
+      if (c.store === "orders" || c.store === "ledger_entries" || c.store === "payments") toRenumber.set(`${c.store}:${c.id}`, c.store);
     }
     for (const row of acc.collided) {
-      const s = row.data?.__store as "orders" | "ledger_entries";
+      const s = row.data?.__store as CollidingStore;
       toRenumber.set(`${s}:${row.id}`, s);
     }
     for (const [key, s] of toRenumber) {
@@ -362,7 +379,7 @@ export async function syncOnce(ctx: SyncContext): Promise<SyncSummary> {
     }
     // The other phone's records that were blocked by ours can now come in.
     for (const row of acc.collided) {
-      const s = row.data!.__store as "orders" | "ledger_entries";
+      const s = row.data!.__store as CollidingStore;
       const { __store, ...data } = row.data!;
       void __store;
       const r = await applyRows(ctx, s, [{ ...row, data }]);
@@ -413,6 +430,7 @@ export async function clearLocalData(db: BridgeWiseDB, userId: string | null, cu
     db.orders,
     db.inventory,
     db.ledger_entries,
+    db.payments,
     db.customers,
     db.daily_statements,
     db.business_profile,

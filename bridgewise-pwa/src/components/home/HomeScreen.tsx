@@ -1,5 +1,6 @@
 "use client";
 
+import { receivedBetween, usePayBook } from "@/lib/payments/hooks";
 import { ChevronRight, Share2 } from "lucide-react";
 import { AssistantButton } from "@/components/shell/AssistantButton";
 import { useMemo, useState } from "react";
@@ -53,6 +54,7 @@ export function HomeScreen({
   const skus = useSkus();
   const shop = useShop();
   const line = useSyncLine();
+  const book = usePayBook();
   const [reportOpen, setReportOpen] = useState(false);
 
   const needs = useMemo<Need[]>(() => {
@@ -161,6 +163,10 @@ export function HomeScreen({
             Expenses {naira(expenses)}, already taken off your profit
           </p>
         ) : null}
+        {/* Smaller lines: your keep and profit only count money you have been paid. */}
+        <p className="amount mt-1 text-[12.5px] font-semibold text-white/85">
+          Received {naira(receivedBetween(book.payments, today, today))} · Still owed to you {naira(book.owed)}
+        </p>
       </div>
 
       <div className="flex flex-col gap-4 px-4 pt-4">

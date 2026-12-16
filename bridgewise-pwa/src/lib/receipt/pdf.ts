@@ -30,6 +30,16 @@ export type ReceiptInput = {
   customerPhone?: string;
   /** ms epoch the sale was confirmed; falls back to order creation. */
   paidAt?: number;
+  /** What has been paid so far. Left out, the receipt says Paid as it always did. */
+  pay?: ReceiptPay;
+};
+
+/** What a receipt says about payments. Never cost or profit. */
+export type ReceiptPay = {
+  paid: number;
+  balance: number;
+  /** Each payment that counts, oldest first. */
+  lines: Array<{ when: string; method: string; amount: number }>;
 };
 
 async function fetchBase64(url: string): Promise<string> {
@@ -252,12 +262,52 @@ export async function buildReceiptPdf(
   font("bold", 14);
   doc.text(money(total), RIGHT - 4, y + 8.8, { align: "right" });
 
-  doc.setFillColor(...GREEN);
-  doc.roundedRect(M, y + 1.5, 24, 10, 5, 5, "F");
+  const owing = !!input.pay && input.pay.balance > 0;
+  doc.setFillColor(...(owing ? ([217, 119, 6] as [number, number, number]) : GREEN));
+  const stamp = owing ? (input.pay!.paid > 0 ? "Part paid" : "Not paid") : "Paid";
+  doc.roundedRect(M, y + 1.5, owing ? 30 : 24, 10, 5, 5, "F");
   doc.setTextColor(255, 255, 255);
   font("bold", 10.5);
-  doc.text("Paid", M + 12, y + 8, { align: "center" });
+  doc.text(stamp, M + (owing ? 15 : 12), y + 8, { align: "center" });
   y += 24;
+
+  // ---- Payments, when the sale is not paid in full ----------------------------
+  if (input.pay && owing) {
+    const ensure = (h: number) => {
+      if (y + h > BODY_BOTTOM) {
+        doc.addPage();
+        drawSlimBand();
+        y = 24;
+      }
+    };
+    doc.setTextColor(...INK);
+    font("bold", 10);
+    ensure(10);
+    doc.text("Payments", M, y);
+    y += 5.5;
+    font("normal", 9.5);
+    for (const l of input.pay.lines) {
+      ensure(6);
+      doc.setTextColor(...MUTED);
+      doc.text(`${l.when} · ${l.method}`, M + 2.5, y);
+      doc.setTextColor(...INK);
+      doc.text(money(l.amount), RIGHT - 2.5, y, { align: "right" });
+      y += 5;
+    }
+    ensure(18);
+    doc.setDrawColor(...LINE);
+    doc.line(M, y - 2.2, RIGHT, y - 2.2);
+    font("bold", 10);
+    doc.setTextColor(...INK);
+    doc.text("Paid", M + 2.5, y + 2.5);
+    doc.text(money(input.pay.paid), RIGHT - 2.5, y + 2.5, { align: "right" });
+    y += 7;
+    doc.setTextColor(185, 58, 58);
+    font("bold", 11);
+    doc.text("Balance due", M + 2.5, y + 2.5);
+    doc.text(money(input.pay.balance), RIGHT - 2.5, y + 2.5, { align: "right" });
+    y += 10;
+  }
 
   doc.setTextColor(...INDIGO);
   font("bold", 11);

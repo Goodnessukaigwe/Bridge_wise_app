@@ -1,12 +1,12 @@
 /**
  * What is synced, shared by the phone and the server.
  *
- * Synced: orders, inventory, ledger_entries, customers, and the business
+ * Synced: orders, inventory, ledger_entries, payments, customers, and the business
  * details (one record). NOT synced: daily_statements (rebuilt on the phone
  * from ledger entries after every pull), chat history, the parse queue,
  * floating-button position, splash state and anything else device-specific.
  */
-export const SYNC_STORES = ["orders", "inventory", "ledger_entries", "customers", "business"] as const;
+export const SYNC_STORES = ["orders", "inventory", "ledger_entries", "payments", "customers", "business"] as const;
 export type SyncStore = (typeof SYNC_STORES)[number];
 
 export function isSyncStore(s: unknown): s is SyncStore {
@@ -18,6 +18,7 @@ export const LOCAL_TABLE: Record<SyncStore, string> = {
   orders: "orders",
   inventory: "inventory",
   ledger_entries: "ledger_entries",
+  payments: "payments",
   customers: "customers",
   business: "business_profile",
 };
@@ -27,6 +28,7 @@ export const PRIMARY_KEY: Record<SyncStore, string> = {
   orders: "order_id",
   inventory: "sku_id",
   ledger_entries: "txn_id",
+  payments: "id",
   customers: "customer_id",
   business: "id",
 };

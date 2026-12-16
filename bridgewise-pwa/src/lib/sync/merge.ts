@@ -6,6 +6,8 @@ import type { SyncStore } from "@/lib/sync/model";
  * CONFLICT RULES (also in SETUP.md). The server and every phone use this one
  * function, so all copies end up the same.
  *
+ * 0. Payments are append-only too and merge by union (by id). An undone payment
+ *    (voided_at set) always wins over the same payment not undone.
  * 1. Ledger entries are append-only and merge by union: different ids are all
  *    kept, a ledger entry is never deleted, and an older version never
  *    replaces a newer one.
@@ -72,6 +74,15 @@ export function incomingWins(
   if (store === "ledger_entries") {
     if (incoming.deleted) return false;
     if (current.deleted) return true;
+  }
+
+  // Payments are append-only like the ledger: never deleted, and an undo (voided_at) always wins over a copy that was not undone.
+  if (store === "payments") {
+    if (incoming.deleted) return false;
+    if (current.deleted) return true;
+    const a = !!current.data?.voided_at;
+    const b = !!incoming.data?.voided_at;
+    if (a !== b) return b;
   }
 
   if (store === "orders") {

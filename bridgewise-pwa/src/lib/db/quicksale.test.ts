@@ -41,7 +41,7 @@ describe("quick sale", () => {
     const [oil] = await createProduct({ name: "Palm oil", price: 700, cost: 500, qty: 10 });
     const sale = await recordQuickSale([{ kind: "product", product_id: oil.sku_id, quantity: 4 }]);
     if (!sale.ok) throw new Error("not ok");
-    const [e] = await db.ledger_entries.toArray();
+    const [e] = await db.ledger_entries.where("entry_type").equals("SALE").toArray();
     expect(e).toMatchObject({ entry_type: "SALE", date_key: TODAY, ref_order_id: sale.order_id, gross_amount: 2800, capital_portion: 2000, net_profit_portion: 800 });
     expect(await db.daily_statements.get(TODAY)).toMatchObject({ total_sales: 2800, protected_capital: 2000, net_profit: 800 });
     const o = (await db.orders.get(sale.order_id))!;
@@ -120,7 +120,7 @@ describe("quick sale", () => {
     ]);
     if (!sale.ok) throw new Error("x");
     expect(sale.total).toBe(1400 + 2500 + 500);
-    expect(await db.ledger_entries.count()).toBe(1);
+    expect(await db.ledger_entries.where("entry_type").equals("SALE").count()).toBe(1);
     const o = (await db.orders.get(sale.order_id))!;
     expect(orderLinesText(o)).toBe("2× Palm oil, 1× Jollof, 1× Bag");
     expect(await stock(oil.sku_id)).toBe(8);
@@ -144,7 +144,8 @@ describe("quick sale", () => {
     const [one, two] = await Promise.all([recordQuickSale(line, { key: "basket-1" }), recordQuickSale(line, { key: "basket-1" })]);
     expect(one.ok && two.ok).toBe(true);
     expect(await db.orders.count()).toBe(1);
-    expect(await db.ledger_entries.count()).toBe(1);
+    expect(await db.ledger_entries.where("entry_type").equals("SALE").count()).toBe(1);
+    expect(await db.payments.count()).toBe(1); // paid once, not twice
     expect(await stock(oil.sku_id)).toBe(8);
     // A new basket is a new sale.
     await recordQuickSale(line, { key: "basket-2" });
@@ -163,7 +164,9 @@ describe("quick sale", () => {
     expect(o.status).toBe("REFUNDED"); // kept, never deleted
     expect(await db.orders.count()).toBe(1);
     const rows = await db.ledger_entries.toArray();
-    expect(rows.map((r) => r.entry_type).sort()).toEqual(["RETURN", "SALE"]);
+    // The sale, the return, and the money coming in and going back out.
+    expect(rows.map((r) => r.entry_type).sort()).toEqual(["PAYMENT", "PAYMENT", "RETURN", "SALE"]);
+    expect((await db.payments.toArray()).map((p) => p.amount).sort((a, b) => a - b)).toEqual([-2800, 2800]);
     expect(await db.daily_statements.get(TODAY)).toMatchObject({ total_sales: 0, protected_capital: 0, net_profit: 0 });
     // Undoing twice does nothing more.
     expect(await processReturn(sale.order_id)).toMatchObject({ outcome: "noop", reason: "already_refunded" });

@@ -116,8 +116,9 @@ describe("Confirm Sale with missing values", () => {
     await updatePendingOrder({ order_id: o.order_id, total_amount: 9000 });
     expect((await confirmOnOrderDay(o.order_id)).ok).toBe(true);
     expect(await confirmOnOrderDay(o.order_id)).toMatchObject({ outcome: "noop", reason: "already_committed" });
-    expect(await db.ledger_entries.count()).toBe(1);
-    expect((await db.ledger_entries.toArray())[0].gross_amount).toBe(9000);
+    const sales = await db.ledger_entries.where("entry_type").equals("SALE").toArray();
+    expect(sales).toHaveLength(1);
+    expect(sales[0].gross_amount).toBe(9000);
     expect((await sku(p.sku_id))!.stock_qty).toBe(3); // taken once, not twice
   });
 
@@ -424,6 +425,10 @@ describe("money is booked on the day it comes in", () => {
     const [p] = await createProduct({ name: "Late payer", price: 1000, cost: 400, qty: 5 });
     const o = await createPendingOrder({ items: [{ product_id: p.sku_id, quantity: 2 }], date_key: yesterday });
     await commitConfirmedOrder(o.order_id); // today, by default
+    // Sold, but nothing received yet: the sale shows, the keep and profit wait for the money.
+    expect(await db.daily_statements.get(today)).toMatchObject({ total_sales: 2000, protected_capital: 0, net_profit: 0 });
+    const { addPayment } = await import("@/lib/db/payments");
+    await addPayment({ order_id: o.order_id, amount: 2000, method: "cash", paid_at: today });
     const st = await db.daily_statements.get(today);
     expect(st).toMatchObject({ total_sales: 2000, protected_capital: 800, net_profit: 1200 });
     expect(await db.daily_statements.get(yesterday)).toBeUndefined();

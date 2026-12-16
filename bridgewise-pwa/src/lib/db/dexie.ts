@@ -1,12 +1,14 @@
 import Dexie, { type EntityTable } from "dexie";
 import type { ChatMessage } from "@/lib/agent/types";
-import { outboxMiddleware, OUTBOX, type OutboxEntry } from "@/lib/sync/outbox";
+import { outboxMiddleware, outboxEntry, OUTBOX, type OutboxEntry } from "@/lib/sync/outbox";
+import { buildMigrationRows } from "@/lib/payments/migrate";
 import type {
   Customer,
   DailyStatement,
   LedgerEntry,
   LedgerEntryType,
   Order,
+  Payment,
   Sku,
   SyncQueueRow,
 } from "@/types/bridgewise";
@@ -52,6 +54,9 @@ export class BridgeWiseDB extends Dexie {
 
   /** Product photos on this phone. Phone-only: the photo list on each product is what syncs. */
   photo_blobs!: EntityTable<PhotoBlob, "id">;
+
+  /** Money received or given back against an order. Append-only: undo marks a row, never removes it. */
+  payments!: EntityTable<Payment, "id">;
 
   constructor(name = "BridgeWise") {
     super(name);
@@ -106,6 +111,41 @@ export class BridgeWiseDB extends Dexie {
     this.version(6).stores({
       photo_blobs: "&id, state",
     });
+    // v7: payments. Every sale made before this was paid in full, so each one gets a
+    // payment for its full amount (and each return the matching refund). Safe to run twice.
+    this.version(7)
+      .stores({ payments: "&id, order_id, paid_at" })
+      .upgrade(async (tx) => {
+        const orders = await tx.table("orders").toArray();
+        const ledger = await tx.table("ledger_entries").toArray();
+        const haveP = new Set<string>((await tx.table("payments").toCollection().primaryKeys()) as string[]);
+        const haveL = new Set<string>(ledger.map((e: LedgerEntry) => e.txn_id));
+        const rows = buildMigrationRows(orders, ledger, haveP, haveL);
+        if (rows.payments.length) await tx.table("payments").bulkPut(rows.payments);
+        if (rows.ledger.length) await tx.table("ledger_entries").bulkPut(rows.ledger);
+        // Daily statements are rebuilt from the new rows, with the same numbers as before.
+        const days = new Set<string>(rows.ledger.map((l) => l.date_key));
+        for (const day of days) {
+          const entries = (await tx.table("ledger_entries").where("date_key").equals(day).toArray()) as LedgerEntry[];
+          let total_sales = 0;
+          let total_expenses = 0;
+          let protected_capital = 0;
+          let profit = 0;
+          for (const e of entries) {
+            if (e.entry_type === "SALE") total_sales += e.gross_amount;
+            else if (e.entry_type === "RETURN") total_sales -= e.gross_amount;
+            else if (e.entry_type === "PAYMENT") {
+              protected_capital += e.capital_portion;
+              profit += e.net_profit_portion;
+            } else total_expenses += e.gross_amount;
+          }
+          await tx.table("daily_statements").put({ date_key: day, total_sales, total_expenses, protected_capital, net_profit: profit - total_expenses });
+        }
+        // Queue them, so a phone that signs in later gets them too.
+        const queue = tx.table(OUTBOX);
+        for (const p of rows.payments) await queue.put(outboxEntry("payments", p.id, "put", "migration", 1));
+        for (const l of rows.ledger) await queue.put(outboxEntry("ledger_entries", l.txn_id, "put", "migration", 1));
+      });
     this.use(outboxMiddleware);
   }
 }

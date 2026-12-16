@@ -59,7 +59,7 @@ export async function pushChanges(
     for (const c of list) {
       const cur = writes.get(c.id) ? { ...writes.get(c.id)!, updated_at: "" } : existing.get(c.id);
       const curOrigin = originOf(cur);
-      if (cur && (s === "orders" || s === "ledger_entries") && curOrigin && curOrigin !== c.origin) {
+      if (cur && (s === "orders" || s === "ledger_entries" || s === "payments") && curOrigin && curOrigin !== c.origin) {
         results.push({ store: s, id: c.id, status: "collision" });
         continue;
       }

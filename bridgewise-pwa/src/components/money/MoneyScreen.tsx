@@ -1,5 +1,6 @@
 "use client";
 
+import { receivedBetween, usePayBook } from "@/lib/payments/hooks";
 import { ArrowLeft, ArrowRight, FileText, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ProductGrowth } from "@/components/finance/ProductGrowth";
@@ -62,6 +63,7 @@ export function MoneyScreen({ onGoStock, onAsk }: { onGoStock?: () => void; onAs
 
   const first = useMemo(() => (ledger && orders ? firstDay(ledger, orders, today) : today), [ledger, orders, today]);
   const range = rangeFor(period, anchor, today, first);
+  const book = usePayBook();
   const n = useMemo(() => (ledger ? moneyFor(ledger, range) : null), [ledger, range.from, range.to]); // eslint-disable-line react-hooks/exhaustive-deps
   const chart = useMemo(() => (ledger ? chartFor(period, range, ledger, today) : null), [ledger, period, range.from, range.to, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const missingCost = useMemo(() => {
@@ -176,6 +178,10 @@ export function MoneyScreen({ onGoStock, onAsk }: { onGoStock?: () => void; onAs
           Expenses {naira(n.expenses)}, already taken off your profit
         </p>
       ) : null}
+
+      <p className="amount px-1 text-[13px] font-semibold text-[#556259]">
+        Received {naira(receivedBetween(book.payments, range.from, range.to))} · Still owed to you {naira(book.owed)}
+      </p>
 
       {missingCost.length > 0 ? (
         <div className="rounded-2xl bg-[#FFF1D9] px-4 py-3 text-[#7A4300]">

@@ -142,13 +142,17 @@ describe("Confirm Sale on many lines", () => {
     expect(await stock(jollof.sku_id)).toBe(8);
     expect(await stock(chicken.sku_id)).toBe(4);
     expect(await stock(zobo.sku_id)).toBe(17);
-    const entries = await db.ledger_entries.toArray();
+    const entries = await db.ledger_entries.where("entry_type").equals("SALE").toArray();
     expect(entries).toHaveLength(1);
     const sale = 2 * 1500 + 2500 + 3 * 500 + 2 * 1000;
     // Capital is quantity x cost for each line. Zobo has no cost, so it counts as ₦0.
     const capital = 2 * 900 + 1800 + 0 + 2 * 400;
     expect(entries[0]).toMatchObject({ entry_type: "SALE", gross_amount: sale, capital_portion: capital, net_profit_portion: sale - capital });
     expect(entries[0].txn_id).toMatch(/SALE/);
+    // Sold but not paid yet: the sale shows, nothing is counted as kept or profit.
+    expect(await db.daily_statements.get(todayDateKey())).toMatchObject({ total_sales: sale, protected_capital: 0, net_profit: 0 });
+    const { addPayment } = await import("@/lib/db/payments");
+    await addPayment({ order_id: o.order_id, amount: sale, method: "cash" });
     const st = (await db.daily_statements.get(todayDateKey()))!;
     expect(st).toMatchObject({ total_sales: sale, protected_capital: capital, net_profit: sale - capital });
     const done = (await db.orders.get(o.order_id))!;
@@ -222,7 +226,7 @@ describe("Confirm Sale on many lines", () => {
     expect(r.ok).toBe(true);
     expect(await db.orders.count()).toBe(1);
     expect((await db.orders.toArray())[0].items).toHaveLength(3);
-    expect(await db.ledger_entries.count()).toBe(1);
+    expect(await db.ledger_entries.where("entry_type").equals("SALE").count()).toBe(1);
   });
 });
 

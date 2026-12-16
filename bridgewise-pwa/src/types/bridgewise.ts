@@ -12,6 +12,7 @@ import type { SyncMeta } from "@/lib/sync/model";
  * - inventory:         `[Product_Slug]_[Variant]`       e.g. Black_Shoes_Size42
  * - ledger_entries:    `TXN_[YYYY-MM-DD]_[Type]_[Seq]`
  * - daily_statements:  `Daily_Summary_[YYYY-MM-DD]`
+ * - payments:          `PAY_[YYYY-MM-DD]_[Seq]`         e.g. PAY_2026-11-12_001
  * - customers:         `CUST_[Phone_or_NameHash]`       e.g. CUST_Chioma_Nwosu
  */
 
@@ -37,7 +38,7 @@ export type IntentClassification =
 
 export type StockColor = "GREEN" | "YELLOW" | "RED";
 
-export type LedgerEntryType = "SALE" | "EXPENSE" | "RESTOCK" | "RETURN";
+export type LedgerEntryType = "SALE" | "EXPENSE" | "RESTOCK" | "RETURN" | "PAYMENT";
 
 /**
  * One line of an order. `product_id` is empty when the line was typed by name
@@ -122,6 +123,33 @@ export interface LedgerEntry {
   note?: string;
   /** ms epoch; stamped on new entries, absent on old ones. */
   created_at?: number;
+}
+
+export type PaymentMethod = "cash" | "transfer" | "other";
+export type PaymentSource = "manual" | "alert_match" | "migration";
+
+/**
+ * Money received (or given back) against an order. Append-only: a payment is
+ * never edited or deleted. Undo sets `voided_at`. A refund is a negative
+ * amount. How much an order has been paid is worked out from these rows (see
+ * src/lib/payments/model.ts); it is never stored on the order.
+ */
+export interface Payment {
+  /** Sync bookkeeping, set by the outbox middleware, never by app code. */
+  _sync?: SyncMeta;
+  id: string;
+  order_id: string;
+  /** Whole naira. Positive for a payment, negative for a refund. */
+  amount: number;
+  method: PaymentMethod;
+  /** The day the money came in, `YYYY-MM-DD`. */
+  paid_at: string;
+  note?: string;
+  /** ms epoch. */
+  created_at: number;
+  voided_at: number | null;
+  void_reason: string | null;
+  source: PaymentSource;
 }
 
 export interface DailyStatement {

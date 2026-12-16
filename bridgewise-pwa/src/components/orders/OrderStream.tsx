@@ -32,6 +32,7 @@ import {
   expireStalePendingOrders,
   PENDING_TTL_MS,
   processReturn,
+  suggestedReturnRefund,
   updatePendingOrder,
   type CommitOrderResult,
   type OrderLineInput,
@@ -39,12 +40,18 @@ import {
 } from "@/lib/db/transactions";
 import { useCustomers, useOrders, useSkus } from "@/lib/db/hooks";
 import { ReceiptSheet } from "@/components/orders/ReceiptSheet";
+import { OwesText, PayBadge } from "@/components/payments/PayBadge";
+import { PaymentsSection } from "@/components/payments/PaymentsSection";
+import { RefundSheet } from "@/components/payments/RefundSheet";
+import { paymentsOf, usePayBook } from "@/lib/payments/hooks";
+import type { PayState } from "@/lib/payments/model";
 import { PhoneField } from "@/components/ui/PhoneField";
 import { normalisePhone } from "@/lib/whatsapp";
 import type {
   CaptureMethod,
   Customer,
   Order,
+  Payment,
   Sku,
 } from "@/types/bridgewise";
 
@@ -123,6 +130,7 @@ function formatReturnError(
   skus: Sku[],
 ): string | null {
   if (result.outcome !== "aborted") return null;
+  if (result.reason === "bad_refund") return "That refund is more than was paid. Nothing was changed.";
   const name = productNameFor(result.sku_id, skus);
   return `We could not log this return${name ? ` for ${name}` : ""}. Nothing was changed.`;
 }
@@ -442,6 +450,8 @@ function OrderDetailSheet({
   recent,
   busy,
   error,
+  pay,
+  payments,
   onConfirm,
   onCancel,
   onReturn,
@@ -451,6 +461,8 @@ function OrderDetailSheet({
   onClose,
 }: {
   order: Order;
+  pay: PayState;
+  payments: Payment[];
   allOrders: Order[];
   skus: Sku[];
   customers: Customer[];
@@ -458,14 +470,27 @@ function OrderDetailSheet({
   busy: boolean;
   error: string | null;
   onConfirm: () => void;
-  onCancel: () => void;
-  onReturn: (lines?: Array<{ index: number; quantity: number }>) => void;
+  onCancel: (refund?: number) => void;
+  onReturn: (lines?: Array<{ index: number; quantity: number }>, refund?: number) => void;
   onDelete: () => void;
   onAttachCustomer: (customerId: string) => void;
   onSendReceipt: () => void;
   onClose: () => void;
 }) {
   const titleId = useId();
+  // Money was paid on this order: ask how much to give back before cancelling or returning.
+  const [refundAsk, setRefundAsk] = useState<
+    { kind: "cancel" } | { kind: "return"; lines?: Array<{ index: number; quantity: number }>; suggested: number } | null
+  >(null);
+
+  async function askReturn(lines?: Array<{ index: number; quantity: number }>) {
+    if (pay.paid <= 0) {
+      onReturn(lines);
+      return;
+    }
+    const s = await suggestedReturnRefund(order.order_id, lines);
+    setRefundAsk({ kind: "return", lines, suggested: s?.refund ?? pay.paid });
+  }
   const closeRef = useRef<HTMLButtonElement>(null);
   const [activeTab, setActiveTab] = useState<"details" | "history">("details");
   const [returnOpen, setReturnOpen] = useState(false);
@@ -587,8 +612,11 @@ function OrderDetailSheet({
             ) : (
               <p className="text-[18px] font-extrabold leading-tight text-[#93A098]">Price not set</p>
             )}
-            <span className={`pill ${pending ? "pill-amber" : confirmed ? (isPartlyReturned(order) ? "pill-amber" : "pill-green") : "pill-grey"}`}>
-              {pending ? "Not paid yet" : confirmed ? (isPartlyReturned(order) ? "Part returned" : "Sold") : order.source === "quick_sale" ? "Undone" : "Returned"}
+            <span className="flex flex-wrap items-center justify-center gap-1.5">
+              <span className={`pill ${pending ? "pill-grey" : confirmed ? (isPartlyReturned(order) ? "pill-amber" : "pill-green") : "pill-grey"}`}>
+                {pending ? "Not sold yet" : confirmed ? (isPartlyReturned(order) ? "Part returned" : "Sold") : order.source === "quick_sale" ? "Undone" : "Returned"}
+              </span>
+              {pending || confirmed ? <PayBadge state={pay} /> : null}
             </span>
           </div>
 
@@ -599,7 +627,23 @@ function OrderDetailSheet({
               onClose={() => setReturnOpen(false)}
               onReturn={(lines) => {
                 setReturnOpen(false);
-                onReturn(lines);
+                void askReturn(lines);
+              }}
+            />
+          ) : null}
+          {refundAsk ? (
+            <RefundSheet
+              paid={pay.paid}
+              suggested={refundAsk.kind === "cancel" ? pay.paid : refundAsk.suggested}
+              title={refundAsk.kind === "cancel" ? "Cancel this order" : "Customer returned this"}
+              confirmLabel={refundAsk.kind === "cancel" ? "Cancel the order" : "Save the return"}
+              busy={busy}
+              onClose={() => setRefundAsk(null)}
+              onConfirm={(refund) => {
+                const ask = refundAsk;
+                setRefundAsk(null);
+                if (ask.kind === "cancel") onCancel(refund);
+                else onReturn(ask.lines, refund);
               }}
             />
           ) : null}
@@ -629,7 +673,7 @@ function OrderDetailSheet({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={onCancel}
+                      onClick={() => (pay.paid > 0 ? setRefundAsk({ kind: "cancel" }) : onCancel())}
                       className="btn btn-quiet"
                     >
                       Cancel this order
@@ -650,7 +694,7 @@ function OrderDetailSheet({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={order.source === "quick_sale" || order.items.length === 0 ? () => onReturn() : () => setReturnOpen(true)}
+                      onClick={order.source === "quick_sale" || order.items.length === 0 ? () => void askReturn() : () => setReturnOpen(true)}
                       className="btn btn-quiet"
                     >
                       {order.source === "quick_sale" ? "Undo this sale" : "Customer returned this"}
@@ -850,6 +894,16 @@ function OrderDetailSheet({
                 />
               ) : null}
 
+              {pending || confirmed || payments.length > 0 ? (
+                <PaymentsSection
+                  orderId={order.order_id}
+                  customer={order.customer_name}
+                  state={pay}
+                  payments={payments}
+                  canPay={pending || confirmed}
+                />
+              ) : null}
+
               {pending ? (
                 <p className="mt-3 rounded-2xl bg-[#FEF6DC] px-3 py-2.5 text-[14px] font-semibold text-[#7A4300]">
                   Nothing has come out of your stock or into your money yet.
@@ -857,7 +911,7 @@ function OrderDetailSheet({
                 </p>
               ) : (
                 <p className="mt-3 rounded-2xl bg-[#E4F8EE] px-3 py-2.5 text-[14px] font-semibold text-[#065F46]">
-                  Done. Your stock is reduced and your profit is saved.
+                  Done. Your stock is reduced.{pay.status === "paid" ? " Your profit is saved." : " Your profit is saved as the money comes in."}
                 </p>
               )}
               {order.paid_note ? (
@@ -1025,6 +1079,7 @@ export function OrderStream({
   const orders = useOrders();
   const skus = useSkus();
   const customers = useCustomers();
+  const book = usePayBook();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [prefill, setPrefill] = useState<NewOrderPrefill | null>(null);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
@@ -1116,15 +1171,16 @@ export function OrderStream({
     });
   }
 
-  async function onCancel(orderId: string) {
+  async function onCancel(orderId: string, refund?: number) {
     await run(orderId, async () => {
-      await cancelOrArchiveOrder(orderId);
+      const r = await cancelOrArchiveOrder(orderId, refund !== undefined ? { refund } : {});
+      if (!r.ok) setErrors((prev) => ({ ...prev, [orderId]: "That refund is more than was paid. Nothing was changed." }));
     });
   }
 
-  async function onReturn(orderId: string, lines?: Array<{ index: number; quantity: number }>) {
+  async function onReturn(orderId: string, lines?: Array<{ index: number; quantity: number }>, refund?: number) {
     await run(orderId, async () => {
-      const result = await processReturn(orderId, lines ? { lines } : {});
+      const result = await processReturn(orderId, { ...(lines ? { lines } : {}), ...(refund !== undefined ? { refund } : {}) });
       const message = formatReturnError(result, skus ?? []);
       if (message) {
         setErrors((prev) => ({ ...prev, [orderId]: message }));
@@ -1171,7 +1227,7 @@ export function OrderStream({
     return active === "pending" ? p : !p;
   });
   const chips: { id: OrderFilter; label: string; n: number }[] = [
-    { id: "pending", label: "Not paid", n: waiting },
+    { id: "pending", label: "Waiting", n: waiting },
     { id: "sold", label: "Sold", n: visible.length - waiting },
   ];
 
@@ -1227,7 +1283,7 @@ export function OrderStream({
           </div>
           {shown.length === 0 ? (
             <p className="card px-4 py-6 text-center text-[14px] text-[#556259]">
-              {active === "pending" ? "Nobody owes you right now." : "No sold orders yet."}
+              {active === "pending" ? "No orders are waiting." : "No sold orders yet."}
             </p>
           ) : (
             <ul className="card divide-y divide-[#EEF3F0] px-4">
@@ -1245,6 +1301,7 @@ export function OrderStream({
                       : "Amount only"
                     : `${summariseLines(order.items, 2)} · ${itemCount(order)} item${itemCount(order) === 1 ? "" : "s"}`;
                 const phone = phoneOf(order);
+                const rowPay = book.stateOf(order);
                 return (
                   <li key={order.order_id} style={{ ["--i" as string]: Math.min(index, 8) }} className="anim-card">
                     <button
@@ -1291,6 +1348,8 @@ export function OrderStream({
                         >
                           {gross !== null ? `${isConfirmed ? "+" : ""}${formatNaira(gross)}` : "Price not set"}
                         </span>
+                        {isPending || isConfirmed ? <PayBadge state={rowPay} small /> : null}
+                        {isPending || isConfirmed ? <OwesText state={rowPay} /> : null}
                         {isConfirmed && isPartlyReturned(order) ? (
                           <span className="pill pill-amber !px-1.5 !py-0.5 !text-[10.5px]">Part returned</span>
                         ) : null}
@@ -1330,11 +1389,13 @@ export function OrderStream({
           busy={busy}
           error={errors[selectedOrder.order_id] ?? null}
           onConfirm={() => onConfirm(selectedOrder.order_id)}
-          onCancel={() => {
-            void onCancel(selectedOrder.order_id);
+          pay={book.stateOf(selectedOrder)}
+          payments={paymentsOf(book.payments, selectedOrder.order_id)}
+          onCancel={(refund) => {
+            void onCancel(selectedOrder.order_id, refund);
             setSelectedOrderId(null);
           }}
-          onReturn={(lines) => onReturn(selectedOrder.order_id, lines)}
+          onReturn={(lines, refund) => onReturn(selectedOrder.order_id, lines, refund)}
           onDelete={() => {
             void onDelete(selectedOrder.order_id);
             setSelectedOrderId(null);

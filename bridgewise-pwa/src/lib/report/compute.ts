@@ -67,6 +67,7 @@ export type Totals = {
 export function ledgerTotals(ledger: LedgerEntry[], range: DateRange): Totals {
   let sales = 0;
   let capital = 0;
+  let received = 0;
   let expenses = 0;
   let goods = 0;
   let count = 0;
@@ -75,13 +76,16 @@ export function ledgerTotals(ledger: LedgerEntry[], range: DateRange): Totals {
     switch (e.entry_type) {
       case "SALE":
         sales += e.gross_amount;
-        capital += e.capital_portion;
         count += 1;
         break;
       case "RETURN":
         sales -= e.gross_amount;
-        capital -= e.capital_portion;
         count -= 1;
+        break;
+      case "PAYMENT":
+        // Capital and profit are counted from money actually received (capital first).
+        capital += e.capital_portion;
+        received += e.net_profit_portion;
         break;
       case "EXPENSE":
         expenses += e.gross_amount;
@@ -97,7 +101,7 @@ export function ledgerTotals(ledger: LedgerEntry[], range: DateRange): Totals {
     capital,
     expenses,
     goodsBought: goods,
-    profit: sales - capital - expenses,
+    profit: received - expenses,
     salesCount: count,
     averageSale: count > 0 ? sales / count : null,
   };
