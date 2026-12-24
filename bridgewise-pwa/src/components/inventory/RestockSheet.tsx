@@ -27,6 +27,7 @@ export function RestockSheet({
   productHint,
   onClose,
   onSaved,
+  z,
 }: {
   skus: Sku[];
   initialSkuId?: string;
@@ -35,6 +36,8 @@ export function RestockSheet({
   productHint?: string;
   onClose: () => void;
   onSaved?: () => void;
+  /** Stacking level; raise it when opened on top of another sheet. */
+  z?: number;
 }) {
   const groups = useMemo(() => groupProducts(skus).filter((g) => g.kind === "counted"), [skus]);
   const initialSku = skus.find((s) => s.sku_id === initialSkuId);
@@ -103,7 +106,7 @@ export function RestockSheet({
     g.hasTypes ? `${g.name} · ${g.items.length} types` : isCounted(g.items[0]) ? `${g.name} · ${g.totalLeft} left` : `${g.name} · Stock not counted`;
 
   return (
-    <Sheet title="Add new stock" onClose={onClose}>
+    <Sheet title="Add new stock" onClose={onClose} z={z}>
       {productHint ? (
         <p className="mb-3 rounded-xl bg-[#FEF0C7] px-3 py-2 text-[14px] font-semibold text-[#7A4300]">
           We could not match &ldquo;{productHint}&rdquo;. Please pick the product.

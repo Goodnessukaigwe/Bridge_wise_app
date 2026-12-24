@@ -997,7 +997,7 @@ export function StockRoom({
           }}
         />
       ) : null}
-      {restock ? <RestockSheet skus={skus} initialSkuId={restock.skuId} onClose={() => setRestock(null)} /> : null}
+      {restock ? <RestockSheet skus={skus} initialSkuId={restock.skuId} onClose={() => setRestock(null)} z={60} /> : null}
     </section>
   );
 }
