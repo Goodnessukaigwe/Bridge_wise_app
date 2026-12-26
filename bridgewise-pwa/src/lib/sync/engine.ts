@@ -347,7 +347,26 @@ async function checkStock(db: BridgeWiseDB): Promise<number> {
  * One full sync. Pushes first (so local work is safe), then pulls every store,
  * renumbers collisions and pushes again; at most three rounds.
  */
+/**
+ * The "caught up" markers live in localStorage but the records live in
+ * IndexedDB, and a browser can clear one without the other. A phone with no
+ * records at all must read everything again, whatever its markers say.
+ * Otherwise the server still holds the records but the phone never asks.
+ */
+export async function resetCursorsIfEmpty(db: BridgeWiseDB, userId: string, cursors: CursorStore): Promise<boolean> {
+  const counts = await Promise.all([db.orders.count(), db.inventory.count(), db.customers.count(), db.ledger_entries.count(), db.payments.count()]);
+  if (counts.some((n) => n > 0)) return false;
+  let had = false;
+  for (const s of SYNC_STORES) {
+    const k = cursorKey(userId, s);
+    if (cursors.get(k) !== null) had = true;
+    cursors.remove(k);
+  }
+  return had;
+}
+
 export async function syncOnce(ctx: SyncContext): Promise<SyncSummary> {
+  await resetCursorsIfEmpty(ctx.db, ctx.userId, ctx.cursors);
   const summary: SyncSummary = { pushed: 0, pulled: 0, renumbered: 0, stockChecks: 0 };
   const dates = new Set<string>();
   let business: BusinessProfile | undefined;

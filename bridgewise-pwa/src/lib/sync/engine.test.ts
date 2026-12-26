@@ -7,6 +7,7 @@ import { setDeviceIdForTests } from "@/lib/device";
 import { memoryStore } from "@/lib/server/storeMemory";
 import { setStoreForTests } from "@/lib/server/store";
 import { signAccess } from "@/lib/server/tokens";
+import { SYNC_STORES } from "@/lib/sync/model";
 import { queueEverything, syncOnce, type CursorStore, type SyncContext, type SyncTransport } from "@/lib/sync/engine";
 import type { LedgerEntry, Order, Sku } from "@/types/bridgewise";
 
@@ -248,6 +249,29 @@ describe("two phones, one account", () => {
     expect(await b.db.inventory.get("Old_Item")).toBeDefined();
     expect(await b.db.inventory.get("Shoes_42")).toBeDefined();
     expect(mem.sync.get(`${U1.id}|business|business`)?.data?.name).toBe("Ada's Shop");
+  });
+});
+
+describe("a phone that lost its records", () => {
+  it("reads everything again even though its caught-up markers survived", async () => {
+    const a = await phone(U1.id, U1.email);
+    await on(a, () => a.db.inventory.add(sku("Shoes_42", 10)));
+    await on(a, () => a.db.orders.add(order("Ada_2026-11-28_Ord001")));
+    await sync(a);
+    await sync(a);
+    // The markers say "caught up" well past every record on the server.
+    const later = JSON.stringify({ at: new Date(Date.now() + 3_600_000).toISOString(), id: "" });
+    for (const st of SYNC_STORES) a.ctx.cursors.set(`onrecord_sync_${U1.id}_${st}`, later);
+
+    // The browser cleared IndexedDB but kept localStorage.
+    await on(a, async () => {
+      await a.db.inventory.clear();
+      await a.db.orders.clear();
+      await a.db.sync_outbox.clear();
+    });
+    await sync(a);
+    expect(await a.db.orders.count()).toBe(1);
+    expect(await a.db.inventory.count()).toBe(1);
   });
 });
 

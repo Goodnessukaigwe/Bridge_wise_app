@@ -171,6 +171,12 @@ export function startSync(): () => void {
 
   const account = currentAccount();
   if (account) setStatus({ lastSyncedAt: readLast(account.userId) });
+  // Ask the browser to keep this site's records instead of clearing them when space is short.
+  try {
+    void navigator.storage?.persist?.();
+  } catch {
+    /* not supported */
+  }
 
   const offAccount = onAccountChange((next) => {
     if (!next) return setStatus({ phase: "idle", lastSyncedAt: null });
