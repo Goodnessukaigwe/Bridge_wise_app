@@ -88,6 +88,9 @@ const http: SyncTransport = {
   },
 };
 
+/** The first sync after the app opens also checks the cloud for records this phone is missing. */
+const reconciled = new Set<string>();
+
 let running: Promise<void> | null = null;
 let again = false;
 let debounce: ReturnType<typeof setTimeout> | null = null;
@@ -120,6 +123,7 @@ export function syncNow(manual = false): Promise<void> {
     cursors: lsCursors,
     initial,
     force: manual,
+    reconcile: !reconciled.has(userId),
     onBusiness: (b) => {
       storeBusinessLocal({ name: b.name, phone: b.phone, logo: b.logo, logoW: b.logoW, logoH: b.logoH, ...(b.pay ? { pay: normalisePay(b.pay) } : {}), ...(b.shop ? { shop: normaliseIdentity(b.shop) } : {}) });
       rememberBusinessName(b.name);
@@ -128,6 +132,7 @@ export function syncNow(manual = false): Promise<void> {
     .then(() => {
       // New buyer orders from the shop link are collected after every sync.
       void import("@/lib/shop/import").then((m) => m.importBuyerOrders()).catch(() => {});
+      reconciled.add(userId);
       if (initial) lsCursors.remove(initialKey(userId));
       const now = Date.now();
       lsCursors.set(lastKey(userId), String(now));

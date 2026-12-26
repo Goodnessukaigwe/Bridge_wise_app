@@ -56,6 +56,12 @@ export type SyncContext = {
   initial?: boolean;
   /** Ignore retry back-off (the vendor tapped Sync now). */
   force?: boolean;
+  /**
+   * Read everything from the start, whatever the caught-up markers say, and
+   * apply only what this phone is missing or has an older copy of. Catches a
+   * phone whose records were cleared while its markers survived.
+   */
+  reconcile?: boolean;
   onBusiness?: (b: BusinessProfile) => void;
 };
 
@@ -231,6 +237,25 @@ export async function applyRows(
   return out;
 }
 
+/** Rows the cloud has that this phone lacks or holds an older copy of. Same-number clashes are kept so they get renumbered. */
+async function onlyNewer(ctx: SyncContext, s: SyncStore, rows: ServerRow[]): Promise<ServerRow[]> {
+  const t = table(ctx.db, s);
+  const keep: ServerRow[] = [];
+  for (const row of rows) {
+    const local = (await t.get(row.id)) as Rec | undefined;
+    const pending = await ctx.db.sync_outbox.get(`${s}:${row.id}`);
+    const clash =
+      !!local &&
+      (s === "orders" || s === "ledger_entries" || s === "payments") &&
+      !!local._sync?.origin &&
+      !!originOf(row) &&
+      local._sync.origin !== originOf(row);
+    const remote: MergeSide = { data: row.data, version: row.version, deleted: !!row.deleted_at };
+    if (clash || incomingWins(s, localSide(local, pending), remote, false)) keep.push(row);
+  }
+  return keep;
+}
+
 async function pullStore(ctx: SyncContext, s: SyncStore, acc: ApplyOut): Promise<void> {
   const key = cursorKey(ctx.userId, s);
   const saved = ctx.cursors.get(key);
@@ -239,22 +264,26 @@ async function pullStore(ctx: SyncContext, s: SyncStore, acc: ApplyOut): Promise
     const c = JSON.parse(saved) as { at: string; id: string };
     cursor = b64url(JSON.stringify({ at: new Date(Date.parse(c.at) - PULL_OVERLAP_MS).toISOString(), id: "" }));
   }
+  if (ctx.reconcile) cursor = null;
   let last: { at: string; id: string } | null = null;
   for (;;) {
     const page = await ctx.t.pull(s, cursor);
-    if (page.rows.length) {
-      const r = await applyRows(ctx, s, page.rows);
+    const rows = ctx.reconcile ? await onlyNewer(ctx, s, page.rows) : page.rows;
+    if (rows.length) {
+      const r = await applyRows(ctx, s, rows);
       r.dates.forEach((d) => acc.dates.add(d));
       acc.collided.push(...r.collided.map((row) => ({ ...row, data: { ...row.data, __store: s } })));
       acc.changed += r.changed;
       if (r.business) acc.business = r.business;
+    }
+    if (page.rows.length) {
       const tail = page.rows[page.rows.length - 1];
       last = { at: tail.updated_at, id: tail.id };
     }
     if (!page.next) break;
     cursor = page.next;
   }
-  if (last && (!saved || Date.parse(last.at) >= Date.parse((JSON.parse(saved) as { at: string }).at))) {
+  if (last && (ctx.reconcile || !saved || Date.parse(last.at) >= Date.parse((JSON.parse(saved) as { at: string }).at))) {
     ctx.cursors.set(key, JSON.stringify(last));
   }
 }

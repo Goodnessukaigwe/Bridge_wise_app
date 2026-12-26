@@ -275,6 +275,38 @@ describe("a phone that lost its records", () => {
   });
 });
 
+describe("a phone with only some of its records", () => {
+  it("a reconcile sync fetches the missing ones and leaves the rest alone", async () => {
+    const a = await phone(U1.id, U1.email);
+    await on(a, async () => {
+      await a.db.inventory.add(sku("Shoes_42", 10));
+      await a.db.inventory.add(sku("Bag_1", 5));
+      await a.db.orders.add(order("Ada_2026-11-28_Ord001"));
+    });
+    await sync(a);
+    await sync(a);
+    const later = JSON.stringify({ at: new Date(Date.now() + 3_600_000).toISOString(), id: "" });
+    for (const st of SYNC_STORES) a.ctx.cursors.set(`onrecord_sync_${U1.id}_${st}`, later);
+
+    // The browser cleared most of the records; the phone then saved one new order.
+    await on(a, async () => {
+      await a.db.inventory.clear();
+      await a.db.orders.clear();
+      await a.db.sync_outbox.clear();
+      await a.db.orders.add(order("Ada_2026-12-26_Ord001"));
+    });
+    await sync(a);
+    await sync(a);
+    expect(await a.db.inventory.count()).toBe(0); // stuck: this is the bug without reconcile
+
+    const out = await sync(a, { reconcile: true });
+    expect(await a.db.inventory.count()).toBe(2);
+    expect(await a.db.orders.get("Ada_2026-11-28_Ord001")).toBeTruthy();
+    expect(out.pulled).toBe(3);
+    expect((await sync(a, { reconcile: true })).pulled).toBe(0);
+  });
+});
+
 describe("accounts are kept apart", () => {
   it("account B can neither read nor change account A's records", async () => {
     const a = await phone(U1.id, U1.email);
